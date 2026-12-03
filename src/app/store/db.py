@@ -30,6 +30,13 @@ SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 # cost vendor calls to rebuild.
 SCHEMA_VERSION = 3
 DERIVED_TABLES = ("index_constituents", "index_routing")
+EXPLANATION_COLUMNS = {
+    "event_code": "TEXT NOT NULL DEFAULT 'NONE'",
+    "risk_reason_codes_json": "TEXT NOT NULL DEFAULT '[]'",
+    "decision_reason_codes_json": "TEXT NOT NULL DEFAULT '[]'",
+    "main_index_reason_codes_json": "TEXT NOT NULL DEFAULT '[]'",
+    "central_reason_codes_json": "TEXT NOT NULL DEFAULT '[]'",
+}
 
 
 class Database:
@@ -61,8 +68,22 @@ class Database:
             for table in DERIVED_TABLES:
                 self._execute_script(f"DROP TABLE IF EXISTS {table};")
         self._execute_script(SCHEMA_PATH.read_text(encoding="utf-8"))
+        self._ensure_explanation_columns()
         if version < SCHEMA_VERSION:
             self._execute_script(f"PRAGMA user_version = {SCHEMA_VERSION};")
+
+    def _ensure_explanation_columns(self) -> None:
+        """Add Stage 7A correction columns without dropping stored routing data."""
+        present = {
+            str(row["name"])
+            for row in self._rows("PRAGMA table_info(nifty_proposal_explanations)")
+        }
+        for name, declaration in EXPLANATION_COLUMNS.items():
+            if name not in present:
+                self._write(
+                    f"ALTER TABLE nifty_proposal_explanations ADD COLUMN {name} {declaration}",
+                    (),
+                )
 
     def _execute_script(self, script: str) -> None:
         connection = self._require()
@@ -811,37 +832,65 @@ class Database:
         proposal_id: str,
         decision_id: str,
         driver_key: str,
+        event_code: str,
         story_ids: Sequence[str],
         permids: Sequence[str],
         matched_constituents: Sequence[dict[str, Any]],
         sentiment_inputs: Sequence[dict[str, Any]],
         rsi: dict[str, Any],
         chain: dict[str, Any],
+        risk_reason_codes: Sequence[str],
+        decision_reason_codes: Sequence[str],
+        main_index_reason_codes: Sequence[str],
+        central_reason_codes: Sequence[str],
         reason_codes: Sequence[str],
         created_at: datetime,
     ) -> None:
         """Store one explainable NIFTY proposal. No order is implied."""
+        payload = (
+            session_id,
+            proposal_id,
+            decision_id,
+            driver_key,
+            event_code,
+            json.dumps(sorted(story_ids), separators=(",", ":")),
+            json.dumps(sorted(permids), separators=(",", ":")),
+            json.dumps(list(matched_constituents), sort_keys=True, separators=(",", ":")),
+            json.dumps(list(sentiment_inputs), sort_keys=True, separators=(",", ":")),
+            json.dumps(rsi, sort_keys=True, separators=(",", ":")),
+            json.dumps(chain, sort_keys=True, separators=(",", ":")),
+            json.dumps(sorted(risk_reason_codes), separators=(",", ":")),
+            json.dumps(sorted(decision_reason_codes), separators=(",", ":")),
+            json.dumps(sorted(main_index_reason_codes), separators=(",", ":")),
+            json.dumps(sorted(central_reason_codes), separators=(",", ":")),
+            json.dumps(sorted(reason_codes), separators=(",", ":")),
+            created_at.isoformat(),
+        )
         self._write(
             "INSERT INTO nifty_proposal_explanations"
-            " (session_id, proposal_id, decision_id, driver_key, story_ids_json, permids_json,"
-            "  matched_constituents_json, sentiment_inputs_json, rsi_json, chain_json,"
-            "  reason_codes_json, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-            " ON CONFLICT(session_id, proposal_id) DO NOTHING",
-            (
-                session_id,
-                proposal_id,
-                decision_id,
-                driver_key,
-                json.dumps(sorted(story_ids), separators=(",", ":")),
-                json.dumps(sorted(permids), separators=(",", ":")),
-                json.dumps(list(matched_constituents), sort_keys=True, separators=(",", ":")),
-                json.dumps(list(sentiment_inputs), sort_keys=True, separators=(",", ":")),
-                json.dumps(rsi, sort_keys=True, separators=(",", ":")),
-                json.dumps(chain, sort_keys=True, separators=(",", ":")),
-                json.dumps(sorted(reason_codes), separators=(",", ":")),
-                created_at.isoformat(),
-            ),
+            " (session_id, proposal_id, decision_id, driver_key, event_code, story_ids_json,"
+            "  permids_json, matched_constituents_json, sentiment_inputs_json, rsi_json,"
+            "  chain_json, risk_reason_codes_json, decision_reason_codes_json,"
+            "  main_index_reason_codes_json, central_reason_codes_json, reason_codes_json,"
+            "  created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(session_id, proposal_id) DO UPDATE SET"
+            "   decision_id = excluded.decision_id,"
+            "   driver_key = excluded.driver_key,"
+            "   event_code = excluded.event_code,"
+            "   story_ids_json = excluded.story_ids_json,"
+            "   permids_json = excluded.permids_json,"
+            "   matched_constituents_json = excluded.matched_constituents_json,"
+            "   sentiment_inputs_json = excluded.sentiment_inputs_json,"
+            "   rsi_json = excluded.rsi_json,"
+            "   chain_json = excluded.chain_json,"
+            "   risk_reason_codes_json = excluded.risk_reason_codes_json,"
+            "   decision_reason_codes_json = excluded.decision_reason_codes_json,"
+            "   main_index_reason_codes_json = excluded.main_index_reason_codes_json,"
+            "   central_reason_codes_json = excluded.central_reason_codes_json,"
+            "   reason_codes_json = excluded.reason_codes_json,"
+            "   created_at = excluded.created_at",
+            payload,
         )
 
     def proposal_explanations_for(self, session_id: str) -> list[sqlite3.Row]:

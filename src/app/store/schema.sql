@@ -276,19 +276,24 @@ CREATE INDEX IF NOT EXISTS idx_nifty_context_session
     ON nifty_context (session_id, driver_key);
 
 CREATE TABLE IF NOT EXISTS nifty_proposal_explanations (
-    id                        INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id                TEXT NOT NULL,
-    proposal_id               TEXT NOT NULL,
-    decision_id               TEXT NOT NULL,
-    driver_key                TEXT NOT NULL,
-    story_ids_json            TEXT NOT NULL,
-    permids_json              TEXT NOT NULL,
-    matched_constituents_json TEXT NOT NULL,
-    sentiment_inputs_json     TEXT NOT NULL,
-    rsi_json                  TEXT NOT NULL,
-    chain_json                TEXT NOT NULL,
-    reason_codes_json         TEXT NOT NULL,
-    created_at                TEXT NOT NULL,
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id                  TEXT NOT NULL,
+    proposal_id                 TEXT NOT NULL,
+    decision_id                 TEXT NOT NULL,
+    driver_key                  TEXT NOT NULL,
+    event_code                  TEXT NOT NULL DEFAULT 'NONE',
+    story_ids_json              TEXT NOT NULL,
+    permids_json                TEXT NOT NULL,
+    matched_constituents_json   TEXT NOT NULL,
+    sentiment_inputs_json       TEXT NOT NULL,
+    rsi_json                    TEXT NOT NULL,
+    chain_json                  TEXT NOT NULL,
+    risk_reason_codes_json      TEXT NOT NULL DEFAULT '[]',
+    decision_reason_codes_json  TEXT NOT NULL DEFAULT '[]',
+    main_index_reason_codes_json TEXT NOT NULL DEFAULT '[]',
+    central_reason_codes_json   TEXT NOT NULL DEFAULT '[]',
+    reason_codes_json           TEXT NOT NULL,
+    created_at                  TEXT NOT NULL,
     UNIQUE (session_id, proposal_id)
 );
 

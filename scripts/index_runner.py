@@ -31,6 +31,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from app.agents.base import contract_id
 from app.clock import (
     market_instant,
     now_utc,
@@ -201,8 +202,13 @@ def _self_test() -> int:
     try:
         config = load_config("paper")
         session, stats = _run_synthetic_session(db, config)
-        proposals = [row["output"] for row in session.results if row["output_type"] == "TradeProposal"]
+        proposals = [
+            row["output"] for row in session.results if row["output_type"] == "TradeProposal"
+        ]
+        proposal_ids = [contract_id(row) for row in proposals]
         explanations = db.proposal_explanations_for(session.session_id)
+        explanation_ids = {str(row["proposal_id"]) for row in explanations}
+        missing = sorted(set(proposal_ids) - explanation_ids)
         executions = db.execution_reports_for(session.session_id)
         contexts = db.nifty_contexts_for(session.session_id)
         print(f"agents  {len(session.registry)}")
@@ -216,14 +222,22 @@ def _self_test() -> int:
         )
         print(f"fills   {stats['synthetic_fill_stories']} labelled synthetic_fill")
         print(f"context {len(contexts)} rows")
-        print(f"proposals {len(proposals)} explanations {len(explanations)}")
+        print(
+            f"proposals {len(proposals)} explanations {len(explanations)} "
+            f"missing {len(missing)}"
+        )
         print(f"executions {len(executions)} exit_recorded {stats['exit_recorded']}")
-        for proposal in proposals:
+        for proposal_id, proposal in zip(proposal_ids, proposals, strict=True):
             print(
-                f"  {proposal['instrument']} {proposal['option_type']} "
+                f"  {proposal_id} {proposal['instrument']} {proposal['option_type']} "
                 f"strike={proposal['strike']} lots={proposal['lots']}"
             )
-        return 0 if proposals and explanations and stats["exit_recorded"] else 1
+        return 0 if (
+            proposals
+            and len(proposals) == len(explanations)
+            and not missing
+            and stats["exit_recorded"]
+        ) else 1
     finally:
         db.close()
         close_logging()
@@ -293,12 +307,17 @@ def _explain(proposal_id: str, session_id: str | None) -> int:
             "decision_id": decision_id,
             "session_id": stored_session,
             "driver_key": row["driver_key"],
+            "event_code": row["event_code"],
             "story_ids": json.loads(row["story_ids_json"]),
             "permids": json.loads(row["permids_json"]),
             "matched_constituents": json.loads(row["matched_constituents_json"]),
             "sentiment_inputs": json.loads(row["sentiment_inputs_json"]),
             "rsi": json.loads(row["rsi_json"]),
             "chain": json.loads(row["chain_json"]),
+            "risk_reason_codes": json.loads(row["risk_reason_codes_json"]),
+            "decision_reason_codes": json.loads(row["decision_reason_codes_json"]),
+            "main_index_reason_codes": json.loads(row["main_index_reason_codes_json"]),
+            "central_reason_codes": json.loads(row["central_reason_codes_json"]),
             "reason_codes": json.loads(row["reason_codes_json"]),
             "nifty_context": context_rows,
             "portfolio_decisions": portfolio,

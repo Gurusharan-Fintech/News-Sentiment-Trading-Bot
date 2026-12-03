@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from app.agents.base import contract_id
 from app.clock import UTC
 from app.config import load_config
 from app.indexes import NiftyChainAdapter, NiftyConfigError, NiftyEnricher
@@ -27,6 +30,7 @@ from app.intraday import IntradaySession, LsegNewsPollSource
 from app.news.ingest import Coverage, Story
 from app.news.sentiment import LexiconClassifier
 
+ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 3, 4, 0, tzinfo=UTC)
 SESSION_DATE = NOW.date()
 DRIVER = "P:4295872420|NONE"
@@ -129,6 +133,18 @@ def _outputs(results: list[dict[str, Any]], output_type: str) -> list[dict[str, 
     return [row["output"] for row in results if row["output_type"] == output_type]
 
 
+def _assert_every_proposal_explained(
+    db: Any, session: IntradaySession, results: list[dict[str, Any]]
+) -> dict[str, Any]:
+    proposal_ids = [contract_id(row) for row in _outputs(results, "TradeProposal")]
+    rows = {
+        str(row["proposal_id"]): row
+        for row in db.proposal_explanations_for(session.session_id)
+    }
+    assert set(proposal_ids) == set(rows)
+    return rows
+
+
 def _run_stories(session: IntradaySession, stories: list[dict[str, Any]]) -> list[dict[str, Any]]:
     async def run() -> list[dict[str, Any]]:
         for story in stories:
@@ -192,9 +208,8 @@ def test_explanation_contains_all_required_nifty_inputs(db: Any, paper_config: A
         if int(row["lots"]) > 0 and row["instrument"] != "NONE"
     ]
     assert len(proposals) == 1
-    rows = db.proposal_explanations_for(session.session_id)
-    assert len(rows) == 1
-    explanation = rows[0]
+    rows = _assert_every_proposal_explained(db, session, results)
+    explanation = rows[contract_id(proposals[0])]
     payload = json.loads(explanation["sentiment_inputs_json"])
     assert len(json.loads(explanation["story_ids_json"])) == 5
     assert json.loads(explanation["permids_json"]) == ["P:4295873232"]
@@ -209,6 +224,11 @@ def test_explanation_contains_all_required_nifty_inputs(db: Any, paper_config: A
     assert chain["lot_size"] == 65
     assert chain["expiry"] == "2026-12-08"
     assert datetime.fromisoformat(chain["expiry"]).weekday() == 1
+    assert explanation["event_code"] == "M:3F"
+    assert isinstance(json.loads(explanation["risk_reason_codes_json"]), list)
+    assert isinstance(json.loads(explanation["decision_reason_codes_json"]), list)
+    assert isinstance(json.loads(explanation["main_index_reason_codes_json"]), list)
+    assert isinstance(json.loads(explanation["central_reason_codes_json"]), list)
     assert isinstance(json.loads(explanation["reason_codes_json"]), list)
 
 
@@ -230,8 +250,57 @@ def test_rsi_is_veto_only_and_labelled(db: Any, paper_config: Any) -> None:
     assert int(proposal["lots"]) == 0
     assert proposal["instrument"] == "NONE"
     assert db.execution_reports_for(session.session_id) == []
+    rows = _assert_every_proposal_explained(db, session, results)
+    explanation = rows[contract_id(proposal)]
+    assert "RSI_VETO" in json.loads(explanation["decision_reason_codes_json"])
+    assert json.loads(explanation["central_reason_codes_json"])
+    assert json.loads(explanation["rsi_json"])["source"] == "fixture"
+    assert explanation["event_code"] == "M:3F"
     context = db.nifty_contexts_for(session.session_id)[0]
     assert json.loads(context["rsi_json"])["source"] == "fixture"
+
+
+def test_stale_zero_lot_proposal_is_explained(db: Any, paper_config: Any) -> None:
+    stories = _seed_real_stories(db)
+    enriched = NiftyEnricher(db).enrich(stories)
+    session = IntradaySession(db, paper_config, now_fn=lambda: NOW)
+    session.start()
+    session.activate()
+    results = _run_stories(session, [item.to_boundary() for item in enriched.stories])
+    session.finish()
+
+    risk = _outputs(results, "RiskAssessment")[0]
+    decision = _outputs(results, "OpportunityDecision")[0]
+    proposal = _outputs(results, "TradeProposal")[0]
+    assert "STALE_SIGNAL" in risk["reason_codes"]
+    assert "STALE_SIGNAL" in decision["gates_failed"]
+    assert int(proposal["lots"]) == 0
+    assert proposal["instrument"] == "NONE"
+    rows = _assert_every_proposal_explained(db, session, results)
+    explanation = rows[contract_id(proposal)]
+    assert "STALE_SIGNAL" in json.loads(explanation["risk_reason_codes_json"])
+    assert "STALE_SIGNAL" in json.loads(explanation["decision_reason_codes_json"])
+    assert json.loads(explanation["central_reason_codes_json"])
+    assert explanation["event_code"] == "NONE"
+    assert explanation["driver_key"] == DRIVER
+
+
+def test_explain_missing_id_exits_nonzero() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "index_runner.py"),
+            "--index",
+            "nifty",
+            "--explain",
+            "definitely-missing-proposal-id",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "no stored NIFTY proposal" in result.stderr
 
 
 def test_chain_rules_follow_nifty_config_and_do_not_leak(config_dir: Path) -> None:

@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 16:23 IST (2026-12-03T10:53:41Z). Computed, not
+Last updated: 2026-12-04 02:32 IST (2026-12-03T21:02:49Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 7A NIFTY index group session.
+Updated by: Stage 7A correction, every TradeProposal explained.
 
 ---
 
@@ -33,9 +33,10 @@ rejects opposite-sign conflicts, applies an independent portfolio veto and
 records intercepted orders before Place Trade. Health, recovery and the
 per-agent ledger are in place. The process still has exactly 22 agents.
 
-Stage 7A — NIFTY index group only — **complete locally on 2026-12-03.** The live
-LSEG boundary now reuses Stage 4 metadata, dedupe, routing and constituent
-weights. NIFTY context and proposal explanations are stored. RSI is a labelled
+Stage 7A — NIFTY index group only — **complete locally on 2026-12-03.**
+Correction closed on 2026-12-04: every NIFTY `TradeProposal`, including zero-lot
+no-trade proposals, now has a stored explanation. The live LSEG boundary reuses
+Stage 4 metadata, dedupe, routing and constituent weights. RSI is a labelled
 fixture and remains veto-only. BANKNIFTY, FINNIFTY and SENSEX are unchanged.
 
 ---
@@ -985,13 +986,35 @@ five stories writes `NiftyContext` with `thin_evidence=1`, publishes a
 `nifty_thin_evidence` event and produces no `TradeProposal`.
 
 New SQLite tables store `nifty_context`, `nifty_proposal_explanations` and
-`nifty_news_smoke`. Every viable proposal stores supporting story ids, exact
-PermIDs, matched constituents and weights, sentiment inputs, the labelled RSI
-value, the labelled chain, and all reason codes up to the index decision.
-Central portfolio reasons are joined at read time by `decision_id`.
+`nifty_news_smoke`. Every NIFTY `TradeProposal` stores supporting story ids,
+exact PermIDs, matched constituents and weights, sentiment inputs, `event_code`
+and `driver_key`, the labelled RSI value and chain, and reason codes from Risk,
+Decision, Main Index and Central. Portfolio and intercepted-order rows are
+still joined at read time by `decision_id`.
 
 `scripts/index_runner.py` accepts only `--index nifty` and provides
 `--self-test`, `--replay --session`, `--explain` and `--news-smoke`.
+
+### Correction: every TradeProposal explained
+
+The self-test had produced 16 NIFTY `TradeProposal` rows but only 15
+explanations. The missing row was `NONE / lots=0`, created from stale stored
+stories. It returned before Main Index and Central, so no Central reason code
+existed and `--explain` could not find it.
+
+The fix writes an explanation for every NIFTY proposal after Central clearance.
+Zero-lot proposals now continue through Main Index and Central, as Stage 5 and
+Stage 6 already did. Central rejects them with `INDEX_REJECT` and
+`INVALID_SIZE`, so no execution report is produced. This is not suppression of
+a proposal and does not change a veto or a size. Thin clusters still stop before
+Risk, Decision and proposal calculation, so they still have no proposal and no
+explanation.
+
+`nifty_proposal_explanations` gained `event_code` and four staged reason-code
+columns. `Database.apply_schema()` adds these columns to an existing SQLite file
+without dropping Stage 4 routing data, and the insert now upserts so repeated
+self-tests refresh the stored evidence. No strategy threshold, risk limit or
+execution path was changed.
 
 ### Synthetic session proof
 
@@ -1011,22 +1034,24 @@ ticks   1126 batches 16
 stored  routed 24 metadata_calls 0
 fills   75 labelled synthetic_fill
 context 11 rows
-proposals 16 explanations 15
+proposals 16 explanations 16 missing 0
 executions 4 exit_recorded True
 ```
 
 One proposal is `NONE` with zero lots because the real stored stories are
-stale relative to the 09:15 synthetic clock. The 15 explained proposals are the
-viable synthetic-fill proposals, including those later rejected by daily trade
-limits. Four dry-run execution reports were created before the four-trade cap
-was reached. No fill, position or P and L is claimed.
+stale relative to the 09:15 synthetic clock. It has a stored explanation,
+including `STALE_SIGNAL` from Risk and Decision and `INDEX_REJECT` plus
+`INVALID_SIZE` from Central. The other 15 explained proposals are the viable
+synthetic-fill proposals, including those later rejected by daily trade limits.
+Four dry-run execution reports were created before the four-trade cap was
+reached. No fill, position or P and L is claimed.
 
-### Verification, 2026-12-03 16:21 IST
+### Verification, 2026-12-04 02:32 IST
 
 `python -m pytest -q --basetemp=.pytest-tmp`:
 
 ```text
-202 passed, 6 warnings in 6.85s
+204 passed, 6 warnings in 10.28s
 ```
 
 `python -m ruff check .`:
@@ -1043,18 +1068,20 @@ ran twice and compared:
 
 ```text
 cmp identical
-rows    243
+rows    245
 ```
 
 Replay validates stored cache keys and returns stored outputs. A unit test
 makes `LexiconClassifier.classify` raise during replay and still gets identical
 byte output. No classifier, model or broker is called on that path.
 
-`python scripts/index_runner.py --index nifty --explain 2ccb3c5b500e5e94b250b87130bf344b73bd5baaf35c87dacc5b6c7ed35cde6b`
-printed the stored evidence. The explained driver was
-`P:4295873232|M:3F`, chain expiry `2026-12-08`, lot 65, RSI 50.0 labelled
-`fixture`, chain labelled `fixture`, five synthetic-fill story ids and the
-exact matched constituent `HDBK.NS`.
+`python scripts/index_runner.py --index nifty --explain 9d05fd797bb5b62743bcded30c9a92796cb0843383599c04c13e82f30d44872f`
+printed the stored zero-lot evidence. It exited 0. The explained driver was
+`P:4295872671|NONE`, `event_code` was `NONE`, chain expiry was `2026-12-08`,
+lot size was 65, RSI was 50.0 labelled `fixture`, chain was labelled `fixture`,
+and the row carried 14 story ids, exact PermIDs, matched constituents and
+weights. Decision reasons included `STALE_SIGNAL`, Main Index carried
+`NO_PROPOSAL`, and Central carried `INDEX_REJECT` and `INVALID_SIZE`.
 
 `python scripts/index_runner.py --index nifty --news-smoke` performed one real
 LSEG poll. Both verification polls produced a documented no-story result:
@@ -1067,9 +1094,10 @@ news_smoke no_story raw=0 routed=0
 The result rows are stored in `nifty_news_smoke` with UTC start, end and
 creation instants. No story was fabricated to make the smoke test pass.
 
-CI: green on commit `27f0704eb7c63efe9aaa17bcd7429042de42a710`.
+Stage 7A implementation CI was green on commit
+`27f0704eb7c63efe9aaa17bcd7429042de42a710`.
 Run: https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47090433344
-A documentation-only follow-up commit records this URL.
+Correction CI: pending push.
 
 ### Exact deviations from the Stage 7A prompt
 
@@ -1090,9 +1118,12 @@ A documentation-only follow-up commit records this URL.
 6. **Non-NIFTY agents remain addressable but unchanged.** They are still in the
    22-agent registry for Stage 5 and 6 regression tests. Stage 7A adds no
    BANKNIFTY, FINNIFTY or SENSEX behaviour.
-7. **Central reasons are joined at read time.** The explanation row stores the
-   reasons from Risk, Decision and Main Index. Portfolio and intercepted-order
-   reasons are read by `decision_id` in `--explain`.
+7. **Central reasons are stored and also joined.** The explanation row now
+   stores reason codes from Risk, Decision, Main Index and Central. Portfolio
+   and intercepted-order rows are still joined by `decision_id` in `--explain`.
+8. **Zero-lot proposals reach Main Index and Central.** This restores the
+   Stage 5 and 6 authority path for NIFTY no-trade proposals so they can be
+   explained. It does not approve or execute them.
 
 ### Known limitations
 
@@ -1109,11 +1140,12 @@ A documentation-only follow-up commit records this URL.
 
 ### Exact next step
 
-Stage 7B or the next instruction begins only after Stage 7A is recorded as
-closed. A real full-session run remains pending market hours. Before any
-forward test, the same exact-identifier enrichment must be extended to the
-other two active groups, and the chain and RSI fixtures must be replaced by a
-verified market-data adapter with source labels.
+Stage 7A correction is complete locally. Stage 7B or the next instruction
+begins only after this correction is recorded as closed. A real full-session
+run remains pending market hours. Before any forward test, the same
+exact-identifier enrichment must be extended to the other two active groups,
+and the chain and RSI fixtures must be replaced by a verified market-data
+adapter with source labels.
 
 ---
 
@@ -1143,6 +1175,7 @@ verified market-data adapter with source labels.
 | 20 | **Real stored Reuters stories have exact PermIDs but usually no signal event code.** The event families used for drivers are absent from the 2026-12-03 stored NIFTY routes. | Driver keys end in `NONE` for those stories. This is honest exactness, not a guessed event label. |
 | 21 | **A thin cluster must stop before proposal calculation.** Stage 5 still emits a zero-lot `TradeProposal` when Decision fails. | Stage 7A records `NiftyThinEvidence` and returns before Risk and Decision for NIFTY. |
 | 22 | **A real 20-second LSEG poll can return no routed story.** Two verification polls returned raw=1 and raw=0 Reuters rows, neither routing to NIFTY. | `nifty_news_smoke` records `no_story` with UTC bounds. The smoke test proves the boundary ran, not that a story was invented. |
+| 23 | **A no-trade `TradeProposal` is still a stored contract.** Skipping its explanation makes `--explain` look broken and loses stale/RSI/Main Index/Central reasons. | Every NIFTY proposal is explained, including `NONE / lots=0`. Zero-lot proposals follow Main Index and Central for reason codes; no execution is produced. |
 
 ---
 
@@ -1157,16 +1190,18 @@ Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47081723150
 Stage 7A CI is green on `27f0704eb7c63efe9aaa17bcd7429042de42a710`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47090433344
+The Stage 7A correction CI is pending push.
 The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
 
 ### Stage 7A, next
 
-Stage 7A is complete locally. Live-boundary reuse, NIFTY context, proposal
-explanations, RSI and chain fixture labels, the full synthetic session, replay,
-explain and news-smoke all have passing tests. A real full-session run remains
-pending market hours. Further index groups begin only on a new instruction.
+Stage 7A and its explanation correction are complete locally. Live-boundary
+reuse, NIFTY context, explanations for every proposal, RSI and chain fixture
+labels, the full synthetic session, replay, explain and news-smoke all have
+passing tests. A real full-session run remains pending market hours. Further
+index groups begin only on a new instruction.
 
 ### Awaiting user decision, unchanged
 
@@ -1185,21 +1220,21 @@ pending market hours. Further index groups begin only on a new instruction.
 
 ## Last successful test
 
-**2026-12-03, 16:21 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 202
-passed, 6 warnings in 6.85s. `python -m ruff check .` passed. The Stage 7A
-self-test ran a full 09:15 to 15:30 IST synthetic session, produced 15 explained
-NIFTY proposals and four dry-run execution reports, and recorded the exit path.
-Two replays were byte-identical. The news-smoke command performed one real LSEG
-poll and recorded a documented no-story result. The previous local run was 195
-passed after Stage 6.
+**2026-12-04, 02:32 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 204
+passed, 6 warnings in 10.28s. `python -m ruff check .` passed. The Stage 7A
+correction self-test ran a full 09:15 to 15:30 IST synthetic session, produced
+16 proposals and 16 explanations with zero missing, and recorded the exit path.
+Two replays were byte-identical at 245 rows. `--explain` returned the zero-lot
+proposal with staged reason codes. A missing id still exits non-zero. The
+previous local run was 202 passed after Stage 7A.
 
 ---
 
 ## Exact next step
 
-**Stage 7A is complete locally. The next move is only on a new instruction.**
-Run a real full-session observation during market hours and record it before
-claiming a live NIFTY session. If the next instruction extends Stage 7, apply
-the same exact-identifier enrichment to BANKNIFTY and FINNIFTY without touching
-SENSEX. The ledger needs real broker fills before any outcome may be labelled
-live. No Stage 8, 9 or 10 code was started.
+**Stage 7A correction is complete locally. The next move is only on a new
+instruction.** Run a real full-session observation during market hours and
+record it before claiming a live NIFTY session. If the next instruction extends
+Stage 7, apply the same exact-identifier enrichment to BANKNIFTY and FINNIFTY
+without touching SENSEX. The ledger needs real broker fills before any outcome
+may be labelled live. No Stage 8, 9 or 10 code was started.

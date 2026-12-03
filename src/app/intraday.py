@@ -476,6 +476,11 @@ class IntradaySession:
         )
         return story_ids, sorted(permids), constituents, sentiment_inputs
 
+    @staticmethod
+    def _event_code_from_driver(driver_key: str) -> str:
+        """The exact event code already embedded in the driver key, or NONE."""
+        return driver_key.split("|", 1)[1] if "|" in driver_key else "NONE"
+
     def _save_nifty_context(
         self,
         driver_key: str,
@@ -510,24 +515,38 @@ class IntradaySession:
         driver_key: str,
         items: list[tuple[dict[str, Any], dict[str, Any]]],
         rsi: RsiSnapshot,
-        reason_codes: Sequence[str],
+        risk_reasons: Sequence[str],
+        decision_reasons: Sequence[str],
+        main_index_reasons: Sequence[str],
+        central_reasons: Sequence[str],
         moment: Any,
     ) -> None:
         if self.replay_mode:
             return
         story_ids, permids, constituents, sentiment_inputs = self._nifty_story_fields(items)
+        combined = sorted(
+            set(risk_reasons)
+            | set(decision_reasons)
+            | set(main_index_reasons)
+            | set(central_reasons)
+        )
         self.db.save_proposal_explanation(
             self.session_id,
             proposal_id=proposal_id,
             decision_id=decision_id,
             driver_key=driver_key,
+            event_code=self._event_code_from_driver(driver_key),
             story_ids=story_ids,
             permids=permids,
             matched_constituents=constituents,
             sentiment_inputs=sentiment_inputs,
             rsi=rsi.to_dict(),
             chain=self.nifty_chain.context(date.fromisoformat(self.trade_date)),
-            reason_codes=reason_codes,
+            risk_reason_codes=risk_reasons,
+            decision_reason_codes=decision_reasons,
+            main_index_reason_codes=main_index_reasons,
+            central_reason_codes=central_reasons,
+            reason_codes=combined,
             created_at=moment,
         )
 
@@ -705,36 +724,17 @@ class IntradaySession:
         )
 
         proposal_id = contract_id(proposal_data)
+        explanation_payload: dict[str, Any] | None = None
         if index == "nifty":
-            if int(proposal_data["lots"]) <= 0 or str(proposal_data["instrument"]) == "NONE":
-                self.results.extend(
-                    [
-                        {"output_type": "ClusterSignal", "output": cluster_data},
-                        {"output_type": "RiskAssessment", "output": risk_data},
-                        {"output_type": "OpportunityDecision", "output": decision_data},
-                        {"output_type": "TradeProposal", "output": proposal_data},
-                        {"output_type": "IndexDecision", "output": index_data},
-                    ]
-                )
-                return None
             if rsi_snapshot is None:
                 raise RuntimeError("NIFTY decision has no labelled RSI snapshot")
-            reasons = sorted(
-                set(
-                    list(risk_data["reason_codes"])
-                    + list(decision_data["gates_failed"])
-                    + list(index_data["reason_codes"])
-                )
-            )
-            self._save_nifty_explanation(
-                proposal_id,
-                contract_id(index_data),
-                driver_key,
-                items,
-                rsi_snapshot,
-                reasons,
-                moment,
-            )
+            explanation_payload = {
+                "items": items,
+                "rsi": rsi_snapshot,
+                "risk_reasons": list(risk_data["reason_codes"]),
+                "decision_reasons": list(decision_data["gates_failed"]),
+                "main_index_reasons": list(index_data["reason_codes"]),
+            }
 
         direction_total = sum(
             int(item.get("direction", 0)) * float(item.get("weight", 1.0)) for item in signals
@@ -765,6 +765,7 @@ class IntradaySession:
             "cluster": cluster_data,
             "decision_id": contract_id(index_data),
             "proposal_id": proposal_id,
+            "explanation": explanation_payload,
         }
 
     async def _resolve_central(self, candidates: list[dict[str, Any]]) -> None:
@@ -775,6 +776,11 @@ class IntradaySession:
         assert isinstance(central, CentralAgent)
         created = to_utc(self.now_fn())
         outcome = central.collapse(candidates, created)
+        collapse_reasons: dict[str, set[str]] = {}
+        for suppressed in outcome.suppressed:
+            collapse_reasons.setdefault(suppressed.decision_id, set()).add(suppressed.reason_code)
+        for decision_id in outcome.conflicts:
+            collapse_reasons.setdefault(decision_id, set()).add("COLLAPSE_CONFLICT")
 
         if not self.replay_mode:
             for suppressed in outcome.suppressed:
@@ -819,6 +825,23 @@ class IntradaySession:
                 for code in clearance_data["portfolio_context"].get("veto_reason_codes", [])
             )
             moment = to_utc(self.now_fn())
+            explanation = candidate.get("explanation")
+            if str(candidate["index"]) == "nifty" and explanation is not None:
+                central_reasons = sorted(
+                    set(reasons) | collapse_reasons.get(decision_id, set())
+                )
+                self._save_nifty_explanation(
+                    str(candidate["proposal_id"]),
+                    decision_id,
+                    str(candidate["driver_key"]),
+                    explanation["items"],
+                    explanation["rsi"],
+                    explanation["risk_reasons"],
+                    explanation["decision_reasons"],
+                    explanation["main_index_reasons"],
+                    central_reasons,
+                    moment,
+                )
 
             if not self.replay_mode:
                 self.db.save_portfolio_limit_decision(
