@@ -1,9 +1,11 @@
-"""Append one timestamped line to logs/heartbeat.log, then exit.
+"""Append one heartbeat line, then exit.
 
-Exists only to prove the scheduler works before the bot does. The Stage 2 gate
-is a task that fires with the lid closed and no console window, and this line is
-the only evidence that it did. If the line is missing, the scheduler is not
-working, whatever the task says.
+The line carries both zone stamps because that is the only way to tell a wrong
+clock from a wrong timezone at a glance. It is written through the shared
+structlog processor, so this module never formats a time itself.
+
+Called by the supervisor every five minutes, and usable standalone to prove the
+scheduler is alive.
 
 Not a trading process. No session, no network, no LSEG import.
 """
@@ -11,27 +13,27 @@ Not a trading process. No session, no network, no LSEG import.
 from __future__ import annotations
 
 import os
-from datetime import datetime
+import sys
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-IST = ZoneInfo("Asia/Kolkata")
+import structlog
+
+from app.logging_setup import close_logging, configure_logging
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOG_PATH = PROJECT_ROOT / "logs" / "heartbeat.log"
 
 
-def append_heartbeat(log_path: Path = LOG_PATH) -> str:
-    """Write one IST-stamped line to `log_path` and return it."""
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(IST).isoformat(timespec="seconds")
-    line = f"{stamp} pid={os.getpid()}"
-    with log_path.open("a", encoding="utf-8") as handle:
-        handle.write(line + "\n")
-    return line
+def emit(source: str = "heartbeat", log_path: Path = LOG_PATH) -> None:
+    """Write one heartbeat line tagged with `source`."""
+    configure_logging(log_path=log_path)
+    structlog.get_logger("heartbeat").info("heartbeat", pid=os.getpid(), source=source)
+    close_logging()
 
 
-def main() -> int:
-    append_heartbeat()
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    emit(args[0] if args else "heartbeat")
     return 0
 
 
