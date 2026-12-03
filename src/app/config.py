@@ -84,6 +84,8 @@ class SessionSection(_Section):
 
 
 class MarketSection(_Section):
+    pre_open_time: time
+    report_time: time
     open_time: time
     last_entry_time: time
     square_off_time: time
@@ -92,13 +94,16 @@ class MarketSection(_Section):
     @model_validator(mode="after")
     def _ordered(self) -> MarketSection:
         if not (
-            self.open_time
+            self.pre_open_time
+            < self.report_time
+            < self.open_time
             < self.last_entry_time
             < self.square_off_time
             < self.close_time
         ):
             raise ValueError(
-                "times must satisfy open_time < last_entry_time < square_off_time < close_time"
+                "times must satisfy pre_open_time < report_time < open_time "
+                "< last_entry_time < square_off_time < close_time"
             )
         return self
 

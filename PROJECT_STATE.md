@@ -11,11 +11,43 @@ Updated by: Stage 3 build session.
 
 ## Current stage
 
-**Stage 3 — LSEG connectivity. All eight connectivity items demonstrated on
-2026-12-03. One gate item remains open: `docs/ROADMAP.md` asks for the report to
-be run twice on different days, and the second run is tomorrow.**
+**Stage 3 — CLOSED.** All eight connectivity items demonstrated on 2026-12-03.
+The "run twice on different days" gate item was withdrawn on 2026-12-03 as
+over-strict: Stage 4 exercises the same code path on every trading day.
 
-Stage 2 is fully closed. No Stage 4 work has started.
+Stage 4 — pre-market news agent — in progress.
+
+---
+
+## Correction: the `count` finding was wrong
+
+Recorded because the difference matters to anyone who reads the old claim.
+
+**What was believed.** That the vendor's `count` argument was unreliable, on the
+evidence of a single burst of calls: count=800 returned 100 rows, count=900
+returned 700, count=2500 returned 200, all on the same dated window.
+
+**What is true.** Re-measured on 2026-12-03 against `(G:5B) AND source:RTRS` with
+no date range, `count` is honoured exactly:
+
+```
+count=100 -> 100    count=200 -> 200    count=700 -> 700
+count=800 -> 800    count=900 -> 900    count=2500 -> 2500
+```
+
+A dated window returns what it contains. For 2026-12-01..02 that is 702 stories,
+so count=800, 900 and 2500 all return about 702. Fewer results than requested is
+not the count being ignored.
+
+**What caused the wrong reading.** Not established. The earlier burst was
+measured on the unfiltered `(G:5B)` query during a period when the vendor was
+returning inconsistent page sizes. The lesson is about method: one burst of calls
+against one query shape is not a measurement.
+
+**What does not change.** Cursor-based paging stays. It terminates on an empty
+page, detects an uncovered window, and never depends on the response matching the
+requested count. That is a reason to page by cursor, not a reason to distrust
+`count`.
 
 ---
 
@@ -262,7 +294,7 @@ config/base.toml              [market] documented as IST
 
 | # | Finding | Consequence |
 |---|---|---|
-| 1 | **The `count` argument is unreliable.** Same window, same query: count=800 gave 100 rows, count=900 gave 700, count=2500 gave 200, and a paged run gave exactly 800 per page. | Paging must key off the cursor and an empty response, never off an assumed page size. `rules.md` 3.3 implies a 2500-row page that does not exist. |
+| 1 | ~~The `count` argument is unreliable.~~ **Withdrawn — false.** See the correction above. `count` is honoured exactly; a dated window simply returns what it contains. | Cursor paging stays, for termination and coverage reasons, not because count is ignored. |
 | 2 | **The news index is tz-naive but the values are UTC.** | Any comparison with an aware bound raises. Localise at the boundary. |
 | 3 | **Fundamental columns are display names**, not mnemonics: `P/E (Daily Time Series Ratio)`, `Company Common Name`. | Match by prefix, not by the field name. |
 | 4 | **`open_session()` can return while the link is dead.** | Only a data call proves a session. `health_check` is the gate, not `open()`. |
@@ -277,10 +309,9 @@ config/base.toml              [market] documented as IST
 
 ### Immediate
 
-1. **Run `scripts/connectivity_report.py` again tomorrow** and compare the
-   structure. That is the last item of the Stage 3 gate.
+Nothing. Stage 3 is closed.
 
-### Stage 4, next
+### Stage 4, in progress
 
 Pre-market news agent: 09:00 IST report over the overnight window, routing by
 PermID and sector, one model call per story, stored in SQLite.

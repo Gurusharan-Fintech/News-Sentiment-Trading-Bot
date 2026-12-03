@@ -16,7 +16,7 @@ because that fallback is the defect this module exists to remove.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -25,8 +25,15 @@ from .config import MarketSection, load_config
 
 IST = ZoneInfo("Asia/Kolkata")
 
-MarketKey = Literal["open", "last_entry", "square_off", "close"]
-MARKET_KEYS: tuple[MarketKey, ...] = ("open", "last_entry", "square_off", "close")
+MarketKey = Literal["pre_open", "report", "open", "last_entry", "square_off", "close"]
+MARKET_KEYS: tuple[MarketKey, ...] = (
+    "pre_open",
+    "report",
+    "open",
+    "last_entry",
+    "square_off",
+    "close",
+)
 
 
 class NaiveDatetimeError(TypeError):
@@ -87,4 +94,33 @@ def session_window(
     return (
         market_instant(trade_date, "open", market),
         market_instant(trade_date, "close", market),
+    )
+
+
+def active_window(
+    trade_date: date, market: MarketSection | None = None
+) -> tuple[datetime, datetime]:
+    """The (pre_open, close) UTC instants: the span the process must be alive.
+
+    Trading starts at `open`, but the supervisor ticks every five minutes, so a
+    process started at `open` could be five minutes late. It starts at
+    `pre_open` instead and waits for the report time and the open internally.
+    """
+    return (
+        market_instant(trade_date, "pre_open", market),
+        market_instant(trade_date, "close", market),
+    )
+
+
+def overnight_window(
+    trade_date: date, market: MarketSection | None = None
+) -> tuple[datetime, datetime]:
+    """Previous session close to the report time, in UTC.
+
+    For 2026-12-04 that is 2026-12-03 15:30 IST to 2026-12-04 09:00 IST, which
+    is 10:00Z to 03:30Z. Computed from the config, never written down by hand.
+    """
+    return (
+        market_instant(trade_date - timedelta(days=1), "close", market),
+        market_instant(trade_date, "report", market),
     )

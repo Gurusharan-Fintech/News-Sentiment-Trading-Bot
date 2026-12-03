@@ -12,10 +12,13 @@ Two queries, because one cannot answer both questions:
   to show the source mix and the Reuters share. Filtering by source first would
   make that share 100% by construction.
 
-Paging does not assume a page size. The vendor's `count` argument is unreliable:
-the same window returned 100 rows for count=800, 700 for count=900 and 200 for
-count=2500 in testing. Progress is therefore measured from the cursor, and an
-empty response means the data is exhausted, which is not the same as truncated.
+Paging keys off the cursor, not off a page count. `count` is honoured exactly:
+re-measured 2026-12-03 against the live feed, counts of 100, 200, 700, 800, 900
+and 2500 each returned that many rows. A dated window returns everything it
+contains, which may be fewer than asked, and that is not the count being ignored.
+The cursor is used for a different reason: it terminates on an empty page,
+detects a window that was not covered, and never depends on the response
+matching the requested count.
 
 Usage: python scripts/check_feed.py 2026-12-01
 """

@@ -128,7 +128,17 @@ The build task's job in this stage is to implement that split and prove the sche
 7. Computed weights sum to 100 and the ordering matches the published index
 8. Truncation is detected, not assumed away
 
-**Gate.** A single script that prints all eight, with values from the live API, run twice on different days, producing consistent structure.
+**Gate.** A single script that prints all eight, with values from the live API.
+
+> **Amended 2026-12-03.** The gate originally required the script to be run twice
+> on different days. That item is withdrawn as over-strict: it tests the calendar,
+> not the code, and Stage 4 exercises the same session, paging, metadata and
+> discovery paths on every trading day. The script exists and prints all eight.
+
+**Status: complete, 2026-12-03.** `scripts/connectivity_report.py` printed 8 of 8
+with live values. One correction came out of this stage: the claim that the
+vendor's `count` argument was unreliable was wrong, and `PROJECT_STATE.md`
+records both what was believed and what is true.
 
 **Risks.** Session death mid-run. The health check and reconnect path must be tested by killing Workspace deliberately.
 

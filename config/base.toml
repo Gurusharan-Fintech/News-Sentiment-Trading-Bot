@@ -22,9 +22,16 @@ call_timeout_s = 5
 reconnect_backoff_s = [2, 5, 10, 30, 60]
 
 [market]
-# All four are IST wall-clock. They are combined with the trade date in IST and
+# All six are IST wall-clock. They are combined with the trade date in IST and
 # converted to UTC by app.clock.market_instant; nothing reads them as local
-# time. 09:15 IST is 03:45 UTC, 15:30 IST is 10:00 UTC.
+# time. 08:45 is 03:15Z, 09:00 is 03:30Z, 09:15 is 03:45Z, 15:30 is 10:00Z.
+#
+# pre_open exists because the supervisor ticks every five minutes: a session
+# started at open would be up to five minutes late, and a 09:00 report cannot be
+# produced by a 09:00 tick. The session starts at pre_open and the report is an
+# internal timer, not a supervisor tick.
+pre_open_time = "08:45"
+report_time = "09:00"
 open_time = "09:15"
 last_entry_time = "14:15"
 square_off_time = "15:12"

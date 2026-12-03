@@ -13,17 +13,27 @@ import json
 import os
 import subprocess
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from app.clock import NaiveDatetimeError, market_instant, now_utc, session_window, to_ist
+from app.clock import (
+    NaiveDatetimeError,
+    active_window,
+    market_instant,
+    now_utc,
+    overnight_window,
+    session_window,
+    to_ist,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TRADE_DATE = date(2026, 12, 4)
 
 EXPECTED = {
+    "pre_open": "2026-12-04T03:15:00+00:00",
+    "report": "2026-12-04T03:30:00+00:00",
     "open": "2026-12-04T03:45:00+00:00",
     "last_entry": "2026-12-04T08:45:00+00:00",
     "square_off": "2026-12-04T09:42:00+00:00",
@@ -46,7 +56,7 @@ from app.clock import market_instant
 
 trade_date = date(2026, 12, 4)
 result = {key: market_instant(trade_date, key).isoformat()
-          for key in ("open", "last_entry", "square_off", "close")}
+          for key in ("pre_open", "report", "open", "last_entry", "square_off", "close")}
 result["local_offset_s"] = datetime.now().astimezone().utcoffset().total_seconds()
 print(json.dumps(result))
 """
@@ -62,6 +72,25 @@ def test_session_window_spans_open_to_close() -> None:
     assert opens_at.isoformat() == EXPECTED["open"]
     assert closes_at.isoformat() == EXPECTED["close"]
     assert opens_at < closes_at
+
+
+def test_pre_open_and_report_time_resolve_to_utc() -> None:
+    """The supervisor starts at pre_open; the report fires at report_time."""
+    assert market_instant(TRADE_DATE, "pre_open").isoformat() == "2026-12-04T03:15:00+00:00"
+    assert market_instant(TRADE_DATE, "report").isoformat() == "2026-12-04T03:30:00+00:00"
+
+
+def test_active_window_starts_before_the_open() -> None:
+    opens_at, closes_at = active_window(TRADE_DATE)
+    assert opens_at.isoformat() == "2026-12-04T03:15:00+00:00"
+    assert opens_at < market_instant(TRADE_DATE, "open") < closes_at
+
+
+def test_overnight_window_runs_from_previous_close_to_report_time() -> None:
+    starts, ends = overnight_window(TRADE_DATE)
+    assert starts.isoformat() == "2026-12-03T10:00:00+00:00"
+    assert ends.isoformat() == "2026-12-04T03:30:00+00:00"
+    assert ends - starts == timedelta(hours=17, minutes=30)
 
 
 @pytest.mark.parametrize("zone,posix,offset_s", ZONES, ids=[z[0] for z in ZONES])

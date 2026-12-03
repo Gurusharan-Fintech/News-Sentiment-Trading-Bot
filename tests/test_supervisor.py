@@ -20,9 +20,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SUPERVISOR = REPO_ROOT / "scripts" / "supervisor.py"
 
 TRADE_DATE = "2026-12-04"
-INSIDE = datetime(2026, 12, 4, 4, 0, tzinfo=UTC)   # 09:30 IST
-BEFORE = datetime(2026, 12, 4, 3, 0, tzinfo=UTC)   # 08:30 IST
-AFTER = datetime(2026, 12, 4, 11, 0, tzinfo=UTC)   # 16:30 IST
+INSIDE = datetime(2026, 12, 4, 4, 0, tzinfo=UTC)      # 09:30 IST
+PRE_OPEN = datetime(2026, 12, 4, 3, 20, tzinfo=UTC)   # 08:50 IST, after pre_open
+BEFORE = datetime(2026, 12, 4, 3, 0, tzinfo=UTC)      # 08:30 IST, before pre_open
+AFTER = datetime(2026, 12, 4, 11, 0, tzinfo=UTC)      # 16:30 IST
 
 
 @pytest.fixture(scope="module")
@@ -42,6 +43,13 @@ def market():
 
 def test_before_open_is_outside(supervisor, market) -> None:
     assert supervisor.evaluate(BEFORE, market, pid_path=Path("unused"))[0] == "outside_window"
+
+
+def test_after_pre_open_starts_the_session(supervisor, market, tmp_path: Path) -> None:
+    """The session must be up before the report, not at the open."""
+    pid_path = tmp_path / "session.pid"
+    pid_path.write_text("999999", encoding="utf-8")
+    assert supervisor.evaluate(PRE_OPEN, market, pid_path=pid_path)[0] == "start_session"
 
 
 def test_after_close_is_outside(supervisor, market) -> None:

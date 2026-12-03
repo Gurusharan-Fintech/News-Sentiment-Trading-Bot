@@ -4,8 +4,8 @@ It decides from UTC and IST only. The machine's local timezone is never read, so
 a laptop that wakes in Hong Kong, Delhi or anywhere else makes the same decision
 at the same instant.
 
-Behaviour on one tick:
-  outside the session window   -> write a heartbeat, exit
+Behaviour on one tick, against the active window (pre_open to close):
+  outside the window            -> write a heartbeat, exit
   inside the window, no session -> start the session runner, exit
   inside the window, session up -> write a heartbeat, exit
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 import structlog
 
-from app.clock import IST, now_utc, session_window, to_ist
+from app.clock import IST, active_window, now_utc, to_ist
 from app.config import MarketSection, load_config
 from app.logging_setup import close_logging, configure_logging
 
@@ -80,7 +80,7 @@ def evaluate(now: datetime, market: MarketSection, pid_path: Path | None = None)
     States: outside_window, already_running, start_session.
     """
     trade_date = to_ist(now).date()
-    opens_at, closes_at = session_window(trade_date, market)
+    opens_at, closes_at = active_window(trade_date, market)
     if not opens_at <= now <= closes_at:
         return "outside_window", None
     pid = running_session(pid_path if pid_path is not None else SESSION_PID)
@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None, spawn: b
             log.error("supervisor.spawn_failed", error=str(exc))
 
     trade_date = to_ist(moment).date()
-    opens_at, closes_at = session_window(trade_date, config.market)
+    opens_at, closes_at = active_window(trade_date, config.market)
     log.info(
         "supervisor",
         state=state,
