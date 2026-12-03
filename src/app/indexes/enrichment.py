@@ -1,4 +1,4 @@
-"""NIFTY-only news enrichment using Stage 4 stored data and routing.
+"""Index-aware news enrichment using Stage 4 stored data and routing.
 
 This module does not rewrite Stage 4. It reads stored metadata, constituent
 weights and routing rows, and it calls the Stage 4 helpers `dedupe`,
@@ -7,7 +7,10 @@ seen before is not scored or routed twice: metadata and routing are read from
 SQLite first, and the Sentiment Agent caches its own output by content key.
 
 `driver_key` is built only from the exact matched PermID and an exact event
-code. There is no name matching and no keyword guessing.
+code. There is no name matching and no keyword guessing. Stage 7B supports
+NIFTY and BANKNIFTY. FINNIFTY and SENSEX are rejected, not silently borrowed
+from another index. The `NiftyEnricher` wrapper preserves the Stage 7A API and
+output.
 
 What this module does not do: it does not classify sentiment, decide, size a
 trade, call a broker or place an order.
@@ -33,6 +36,7 @@ log = structlog.get_logger(__name__)
 THIN_EVIDENCE_THRESHOLD = 5
 EVENT_CODE = "NONE"
 SIGNAL_EVENT_CODES = ("M:3F", "M:3D0", "M:3D")
+SUPPORTED_INDICES = ("nifty", "banknifty")
 
 
 class EnrichmentError(RuntimeError):
@@ -41,7 +45,7 @@ class EnrichmentError(RuntimeError):
 
 @dataclass(frozen=True)
 class EnrichedStory:
-    """One NIFTY-boundary story with exact routing evidence."""
+    """One index-boundary story with exact routing evidence."""
 
     story_id: str
     headline: str
@@ -58,12 +62,13 @@ class EnrichedStory:
     thin_evidence: bool
     metadata_source: str
     synthetic_fill: bool = False
+    index: str = "nifty"
 
     def to_boundary(self) -> dict[str, Any]:
         """The typed shape consumed by the intraday bus."""
         return {
             "story_id": self.story_id,
-            "index": "nifty",
+            "index": self.index,
             "headline": self.headline,
             "published_at": self.published_at.isoformat(),
             "source_code": self.source_code,
@@ -86,7 +91,7 @@ class EnrichedStory:
 
 @dataclass(frozen=True)
 class EnrichmentResult:
-    """The routed NIFTY stories and the counts that explain the filtering."""
+    """The routed stories and the counts that explain the filtering."""
 
     stories: tuple[EnrichedStory, ...]
     counts: dict[str, int]
@@ -111,11 +116,7 @@ def _matched_constituents(
     subject_codes: Sequence[str], constituents: Sequence[Constituent]
 ) -> tuple[dict[str, Any], ...]:
     permids = {code.split(":", 1)[1] for code in subject_codes if code.startswith("P:")}
-    matches = [
-        item
-        for item in constituents
-        if item.permid and item.permid in permids
-    ]
+    matches = [item for item in constituents if item.permid and item.permid in permids]
     return tuple(
         {
             "ric": item.ric,
@@ -127,25 +128,33 @@ def _matched_constituents(
     )
 
 
-class NiftyEnricher:
-    """Enrich raw Reuters stories into the NIFTY boundary shape."""
+class IndexEnricher:
+    """Enrich raw Reuters stories into one index boundary shape."""
 
     def __init__(
         self,
         db: Any,
+        index: str,
         limiter: RateLimiter | None = None,
         *,
         now_fn: Any = now_utc,
     ) -> None:
+        if index not in SUPPORTED_INDICES:
+            raise EnrichmentError(
+                f"index {index!r} is not implemented; supported indices are {SUPPORTED_INDICES}"
+            )
         self.db = db
+        self.index = index
         self.limiter = limiter
         self.now_fn = now_fn
 
     def enrich(self, stories: Sequence[Story], *, ld: Any | None = None) -> EnrichmentResult:
-        """Resolve, dedupe, route and label stories for NIFTY only."""
-        constituents = load_constituents(self.db).get("nifty", [])
+        """Resolve, dedupe, route and label stories for the selected index."""
+        constituents = load_constituents(self.db).get(self.index, [])
         if not constituents:
-            raise EnrichmentError("NIFTY constituents are missing from Stage 4 stored data")
+            raise EnrichmentError(
+                f"{self.index} constituents are missing from Stage 4 stored data"
+            )
 
         reuters = [story for story in stories if is_reuters(story)]
         codes: dict[str, set[str]] = {}
@@ -165,15 +174,15 @@ class NiftyEnricher:
             try:
                 subject_codes, _ = fetch_metadata(ld, story.story_id, self.limiter)
             except Exception as exc:  # noqa: BLE001 - one bad story is not a failed poll
-                log.warning("nifty.metadata_failed", story_id=story.story_id, error=str(exc))
+                log.warning(
+                    f"{self.index}.metadata_failed", story_id=story.story_id, error=str(exc)
+                )
                 unresolved += 1
                 continue
             if not subject_codes:
                 unresolved += 1
                 continue
-            self.db.save_story_meta(
-                story.story_id, subject_codes, [], self.now_fn()
-            )
+            self.db.save_story_meta(story.story_id, subject_codes, [], self.now_fn())
             codes[story.story_id] = set(subject_codes)
             metadata_source[story.story_id] = "live"
 
@@ -190,12 +199,14 @@ class NiftyEnricher:
         enriched: list[EnrichedStory] = []
         for story in survivors:
             subject_codes = sorted(codes[story.story_id])
-            nifty_route = self._route(story, subject_codes, constituents, ld)
-            if nifty_route is None:
+            route = self._route(story, subject_codes, constituents, ld)
+            if route is None:
                 continue
-            permid_code = str(nifty_route["reason_detail"] or nifty_route["entity_code"] or "")
+            permid_code = str(route["reason_detail"] or route["entity_code"] or "")
             if not permid_code.startswith("P:"):
-                warnings.append(f"{story.story_id}: no exact PermID on the NIFTY route")
+                warnings.append(
+                    f"{story.story_id}: no exact PermID on the {self.index} route"
+                )
                 continue
             event_code = event_code_for(subject_codes)
             enriched.append(
@@ -209,13 +220,14 @@ class NiftyEnricher:
                         sorted(code for code in subject_codes if code.startswith("P:"))
                     ),
                     matched_constituents=_matched_constituents(subject_codes, constituents),
-                    weight=float(nifty_route["weight"]),
+                    weight=float(route["weight"]),
                     driver_key=driver_key_for(permid_code, event_code),
                     event_code=event_code,
-                    reason=str(nifty_route["reason"]),
+                    reason=str(route["reason"]),
                     reason_detail=permid_code,
                     thin_evidence=False,
                     metadata_source=metadata_source.get(story.story_id, "stored_context"),
+                    index=self.index,
                 )
             )
 
@@ -259,8 +271,9 @@ class NiftyEnricher:
         ld: Any | None,
     ) -> dict[str, Any] | None:
         stored = [
-            row for row in self.db.routing_for_story(story.story_id)
-            if row["index_name"] == "nifty" and row["reason"] == "entity"
+            row
+            for row in self.db.routing_for_story(story.story_id)
+            if row["index_name"] == self.index and row["reason"] == "entity"
         ]
         if stored:
             row = stored[0]
@@ -273,14 +286,14 @@ class NiftyEnricher:
         if ld is None:
             return None
 
-        routes = route_story(list(subject_codes), {"nifty": list(constituents)})
-        nifty_routes = [route for route in routes if route.index_name == "nifty"]
-        if not nifty_routes:
+        routes = route_story(list(subject_codes), {self.index: list(constituents)})
+        index_routes = [route for route in routes if route.index_name == self.index]
+        if not index_routes:
             return None
-        route = nifty_routes[0]
+        route = index_routes[0]
         self.db.save_routing(
             story.story_id,
-            "nifty",
+            self.index,
             route.reason,
             route.entity_ric,
             route.weight,
@@ -295,13 +308,42 @@ class NiftyEnricher:
         }
 
 
+class NiftyEnricher(IndexEnricher):
+    """Stage 7A compatibility wrapper for NIFTY only."""
+
+    def __init__(
+        self,
+        db: Any,
+        limiter: RateLimiter | None = None,
+        *,
+        now_fn: Any = now_utc,
+    ) -> None:
+        super().__init__(db, "nifty", limiter, now_fn=now_fn)
+
+
+class BankniftyEnricher(IndexEnricher):
+    """Stage 7B convenience wrapper for BANKNIFTY only."""
+
+    def __init__(
+        self,
+        db: Any,
+        limiter: RateLimiter | None = None,
+        *,
+        now_fn: Any = now_utc,
+    ) -> None:
+        super().__init__(db, "banknifty", limiter, now_fn=now_fn)
+
+
 __all__ = [
     "EVENT_CODE",
     "SIGNAL_EVENT_CODES",
+    "SUPPORTED_INDICES",
     "THIN_EVIDENCE_THRESHOLD",
+    "BankniftyEnricher",
     "EnrichedStory",
     "EnrichmentError",
     "EnrichmentResult",
+    "IndexEnricher",
     "NiftyEnricher",
     "driver_key_for",
     "event_code_for",

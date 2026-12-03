@@ -36,7 +36,8 @@ from .agents.risk import RiskAgent
 from .agents.sentiment import SentimentAgent
 from .clock import now_utc, to_utc
 from .eventbus import BusEvent, EventBus
-from .indexes.enrichment import THIN_EVIDENCE_THRESHOLD, NiftyEnricher
+from .indexes.banknifty import BankniftyChainAdapter
+from .indexes.enrichment import THIN_EVIDENCE_THRESHOLD, IndexEnricher
 from .indexes.nifty import NiftyChainAdapter
 from .indexes.rsi import FixtureRsiProvider, RsiProvider, RsiSnapshot
 from .latency import LatencyRecorder
@@ -49,6 +50,8 @@ log = structlog.get_logger(__name__)
 ALL_INDICES = ("nifty", "banknifty", "finnifty", "sensex")
 ACTIVE_INDICES = ("nifty", "banknifty", "finnifty")
 SHADOW_INDICES = ("sensex",)
+STAGE7_INDICES = ("nifty", "banknifty")
+THIN_OUTPUT_TYPES = {"nifty": "NiftyThinEvidence", "banknifty": "BankniftyThinEvidence"}
 DEFAULT_MAX_SPREAD_PCT = 0.15
 
 
@@ -65,11 +68,11 @@ class NewsPollSource(Protocol):
 
 
 class LsegNewsPollSource:
-    """Poll LSEG headlines and reuse Stage 4 enrichment for the NIFTY boundary.
+    """Poll LSEG headlines and reuse Stage 4 enrichment for one index boundary.
 
     The old metadata-free emission is deliberately gone. A poll without a
     database or an enricher raises rather than pretending an unrouted story is a
-    NIFTY signal. No streaming is assumed.
+    signal. NIFTY stays the default so Stage 7A callers do not change.
     """
 
     def __init__(
@@ -79,21 +82,29 @@ class LsegNewsPollSource:
         config: Any,
         db: Any | None = None,
         limiter: Any | None = None,
-        enricher: NiftyEnricher | None = None,
+        enricher: IndexEnricher | None = None,
+        index: str = "nifty",
     ) -> None:
+        if index not in STAGE7_INDICES:
+            raise ValueError(
+                f"LSEG boundary supports {STAGE7_INDICES} only, got {index!r}"
+            )
         self.ld = ld
         self.fetch_window = fetch_window
         self.interval_s = int(config.news.poll_interval_s)
         self.query = str(config.news.query_base)
         self.config = config
-        self.enricher = enricher or (NiftyEnricher(db, limiter) if db is not None else None)
+        self.index = index
+        self.enricher = enricher or (
+            IndexEnricher(db, index, limiter) if db is not None else None
+        )
         self.last_result: Any = None
 
     async def poll(self) -> list[dict[str, Any]]:
         if self.enricher is None:
             raise RuntimeError(
                 "LsegNewsPollSource needs a database or an enricher; "
-                "metadata-free NIFTY emission is disabled"
+                "metadata-free index emission is disabled"
             )
         end = to_utc(now_utc())
         start = end - timedelta(seconds=self.interval_s)
@@ -215,6 +226,7 @@ class IntradaySession:
         chain_fixtures: dict[str, ChainFixture] | None = None,
         rsi_provider: RsiProvider | None = None,
         nifty_chain: NiftyChainAdapter | None = None,
+        banknifty_chain: BankniftyChainAdapter | None = None,
         replay: bool = False,
     ) -> None:
         self.db = db
@@ -242,8 +254,15 @@ class IntradaySession:
         )
         self.rsi_provider = rsi_provider or FixtureRsiProvider()
         self.nifty_chain = nifty_chain or NiftyChainAdapter(config)
+        self.banknifty_chain = banknifty_chain or BankniftyChainAdapter(config)
+        self.index_chains = {
+            "nifty": self.nifty_chain,
+            "banknifty": self.banknifty_chain,
+        }
         fixtures = dict(chain_fixtures or {name: default_chain(name) for name in ALL_INDICES})
-        fixtures["nifty"] = self.nifty_chain.chain(date.fromisoformat(self.trade_date))
+        trade_date = date.fromisoformat(self.trade_date)
+        fixtures["nifty"] = self.nifty_chain.chain(trade_date)
+        fixtures["banknifty"] = self.banknifty_chain.chain(trade_date)
         self.chain_fixtures = fixtures
         self.state = "NO_TRADE"
         self.entries_allowed = False
@@ -481,8 +500,9 @@ class IntradaySession:
         """The exact event code already embedded in the driver key, or NONE."""
         return driver_key.split("|", 1)[1] if "|" in driver_key else "NONE"
 
-    def _save_nifty_context(
+    def _save_index_context(
         self,
+        index: str,
         driver_key: str,
         cluster_data: dict[str, Any],
         items: list[tuple[dict[str, Any], dict[str, Any]]],
@@ -495,21 +515,40 @@ class IntradaySession:
         thin = any(bool(story.get("thin_evidence", False)) for _, story in items) or (
             int(cluster_data["breadth"]) < THIN_EVIDENCE_THRESHOLD
         )
-        self.db.save_nifty_context(
-            self.session_id,
-            driver_key=driver_key,
-            story_count=len(story_ids),
-            thin_evidence=thin,
-            weight=sum(float(story.get("weight", 1.0)) for _, story in items),
-            permids=permids,
-            matched_constituents=constituents,
-            rsi=rsi.to_dict(),
-            chain=self.nifty_chain.context(date.fromisoformat(self.trade_date)),
-            created_at=moment,
-        )
+        chain_context = self.index_chains[index].context(date.fromisoformat(self.trade_date))
+        if index == "nifty":
+            self.db.save_nifty_context(
+                self.session_id,
+                driver_key=driver_key,
+                story_count=len(story_ids),
+                thin_evidence=thin,
+                weight=sum(float(story.get("weight", 1.0)) for _, story in items),
+                permids=permids,
+                matched_constituents=constituents,
+                rsi=rsi.to_dict(),
+                chain=chain_context,
+                created_at=moment,
+            )
+            return
+        if index == "banknifty":
+            self.db.save_banknifty_context(
+                self.session_id,
+                driver_key=driver_key,
+                story_count=len(story_ids),
+                thin_evidence=thin,
+                weight=sum(float(story.get("weight", 1.0)) for _, story in items),
+                permids=permids,
+                matched_constituents=constituents,
+                rsi=rsi.to_dict(),
+                chain=chain_context,
+                created_at=moment,
+            )
+            return
+        raise ValueError(f"index {index!r} has no Stage 7 context store")
 
-    def _save_nifty_explanation(
+    def _save_index_explanation(
         self,
+        index: str,
         proposal_id: str,
         decision_id: str,
         driver_key: str,
@@ -530,25 +569,32 @@ class IntradaySession:
             | set(main_index_reasons)
             | set(central_reasons)
         )
-        self.db.save_proposal_explanation(
-            self.session_id,
-            proposal_id=proposal_id,
-            decision_id=decision_id,
-            driver_key=driver_key,
-            event_code=self._event_code_from_driver(driver_key),
-            story_ids=story_ids,
-            permids=permids,
-            matched_constituents=constituents,
-            sentiment_inputs=sentiment_inputs,
-            rsi=rsi.to_dict(),
-            chain=self.nifty_chain.context(date.fromisoformat(self.trade_date)),
-            risk_reason_codes=risk_reasons,
-            decision_reason_codes=decision_reasons,
-            main_index_reason_codes=main_index_reasons,
-            central_reason_codes=central_reasons,
-            reason_codes=combined,
-            created_at=moment,
-        )
+        chain_context = self.index_chains[index].context(date.fromisoformat(self.trade_date))
+        fields = {
+            "proposal_id": proposal_id,
+            "decision_id": decision_id,
+            "driver_key": driver_key,
+            "event_code": self._event_code_from_driver(driver_key),
+            "story_ids": story_ids,
+            "permids": permids,
+            "matched_constituents": constituents,
+            "sentiment_inputs": sentiment_inputs,
+            "rsi": rsi.to_dict(),
+            "chain": chain_context,
+            "risk_reason_codes": risk_reasons,
+            "decision_reason_codes": decision_reasons,
+            "main_index_reason_codes": main_index_reasons,
+            "central_reason_codes": central_reasons,
+            "reason_codes": combined,
+            "created_at": moment,
+        }
+        if index == "nifty":
+            self.db.save_proposal_explanation(self.session_id, **fields)
+            return
+        if index == "banknifty":
+            self.db.save_banknifty_proposal_explanation(self.session_id, **fields)
+            return
+        raise ValueError(f"index {index!r} has no Stage 7 explanation store")
 
     async def _run_chain(
         self, index: str, driver_key: str, items: list[tuple[dict[str, Any], dict[str, Any]]]
@@ -578,12 +624,14 @@ class IntradaySession:
         )
 
         moment = to_utc(self.now_fn())
-        rsi_snapshot = self._rsi_snapshot(index, moment) if index == "nifty" else None
-        if index == "nifty" and rsi_snapshot is not None:
+        rsi_snapshot = (
+            self._rsi_snapshot(index, moment) if index in STAGE7_INDICES else None
+        )
+        if index in STAGE7_INDICES and rsi_snapshot is not None:
             thin = any(bool(story.get("thin_evidence", False)) for _, story in items) or (
                 int(cluster_data["breadth"]) < THIN_EVIDENCE_THRESHOLD
             )
-            self._save_nifty_context(driver_key, cluster_data, items, rsi_snapshot, moment)
+            self._save_index_context(index, driver_key, cluster_data, items, rsi_snapshot, moment)
             if thin:
                 payload = {
                     "index": index,
@@ -592,7 +640,7 @@ class IntradaySession:
                     "reason_code": "THIN_EVIDENCE",
                 }
                 await self._publish(
-                    "nifty_thin_evidence", payload, "bus.nifty_thin_evidence"
+                    f"{index}_thin_evidence", payload, f"bus.{index}_thin_evidence"
                 )
                 self.ledger.record_event(
                     self.session_id,
@@ -607,7 +655,7 @@ class IntradaySession:
                 self.results.extend(
                     [
                         {"output_type": "ClusterSignal", "output": cluster_data},
-                        {"output_type": "NiftyThinEvidence", "output": payload},
+                        {"output_type": THIN_OUTPUT_TYPES[index], "output": payload},
                     ]
                 )
                 return None
@@ -725,9 +773,9 @@ class IntradaySession:
 
         proposal_id = contract_id(proposal_data)
         explanation_payload: dict[str, Any] | None = None
-        if index == "nifty":
+        if index in STAGE7_INDICES:
             if rsi_snapshot is None:
-                raise RuntimeError("NIFTY decision has no labelled RSI snapshot")
+                raise RuntimeError(f"{index} decision has no labelled RSI snapshot")
             explanation_payload = {
                 "items": items,
                 "rsi": rsi_snapshot,
@@ -826,11 +874,12 @@ class IntradaySession:
             )
             moment = to_utc(self.now_fn())
             explanation = candidate.get("explanation")
-            if str(candidate["index"]) == "nifty" and explanation is not None:
+            if str(candidate["index"]) in STAGE7_INDICES and explanation is not None:
                 central_reasons = sorted(
                     set(reasons) | collapse_reasons.get(decision_id, set())
                 )
-                self._save_nifty_explanation(
+                self._save_index_explanation(
+                    str(candidate["index"]),
                     str(candidate["proposal_id"]),
                     decision_id,
                     str(candidate["driver_key"]),
@@ -1003,6 +1052,22 @@ class IntradaySession:
                 {
                     "output_type": "NiftyProposalExplanation",
                     "agent_name": "nifty.explanation",
+                    "output": canonical_json(dict(row)),
+                }
+            )
+        for row in self.db.banknifty_contexts_for(session_id):
+            results.append(
+                {
+                    "output_type": "BankniftyContext",
+                    "agent_name": "banknifty.enrichment",
+                    "output": canonical_json(dict(row)),
+                }
+            )
+        for row in self.db.banknifty_proposal_explanations_for(session_id):
+            results.append(
+                {
+                    "output_type": "BankniftyProposalExplanation",
+                    "agent_name": "banknifty.explanation",
                     "output": canonical_json(dict(row)),
                 }
             )
