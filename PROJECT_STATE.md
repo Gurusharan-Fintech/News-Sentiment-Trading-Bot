@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 15:31 IST (2026-12-03T10:01:54Z). Computed, not
+Last updated: 2026-12-03 16:21 IST (2026-12-03T10:51:35Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 6 central monitoring session.
+Updated by: Stage 7A NIFTY index group session.
 
 ---
 
@@ -32,6 +32,11 @@ on 2026-12-03.** Central now collapses same-sign proposals by `driver_key`,
 rejects opposite-sign conflicts, applies an independent portfolio veto and
 records intercepted orders before Place Trade. Health, recovery and the
 per-agent ledger are in place. The process still has exactly 22 agents.
+
+Stage 7A — NIFTY index group only — **complete locally on 2026-12-03.** The live
+LSEG boundary now reuses Stage 4 metadata, dedupe, routing and constituent
+weights. NIFTY context and proposal explanations are stored. RSI is a labelled
+fixture and remains veto-only. BANKNIFTY, FINNIFTY and SENSEX are unchanged.
 
 ---
 
@@ -86,6 +91,9 @@ requested count. That is a reason to page by cursor, not a reason to distrust
 | 3 Dec 2026 | A portfolio veto before Place Trade writes an intercepted order row and no ExecutionReport. |
 | 3 Dec 2026 | The health monitor alerts and halts, never rewrites logic or risk limits. SLOW never reconnects; CLOSED enters recovery. |
 | 3 Dec 2026 | Ledger outcomes are labelled `fixture` or `dry_run` only. No live P and L is claimed. |
+| 3 Dec 2026 | Stage 7A `driver_key` is exact PermID plus an exact event code, never a name or keyword. |
+| 3 Dec 2026 | A thin NIFTY cluster is recorded as `NiftyThinEvidence` and never reaches proposal calculation. |
+| 3 Dec 2026 | NIFTY option chain and RSI are labelled fixtures until a market-data adapter exists. |
 
 ---
 
@@ -947,6 +955,166 @@ before any outcome may be labelled live.
 
 ---
 
+## Stage 7A — NIFTY index group only
+
+**Status: complete locally on 2026-12-03.** This stage makes only the NIFTY
+group index-specific and explainable. The registry still has exactly 22 agents.
+No BANKNIFTY, FINNIFTY or SENSEX code path was added. No broker call, live order,
+LLM provider, Stage 8, 9 or 10 work exists.
+
+### What was built
+
+`src/app/indexes/enrichment.py` reuses Stage 4 instead of rewriting it. It reads
+stored `story_meta`, `index_routing`, `index_constituents` and `story_dedupe`.
+When a live vendor is supplied it calls Stage 4 `fetch_metadata`, `dedupe` and
+`route_story` only for stories not already cached. A story that has already been
+routed is not routed again; the Sentiment Agent's content cache prevents a
+second classification by the same agent. `driver_key` is
+`P:<IssuerOAPermID>|M:<exact event code>`, or `NONE` when no signal event code is
+present. No name matching or keyword guessing is used.
+
+`src/app/indexes/nifty.py` validates `config/indices.toml [indices.nifty]`:
+RIC `.NSEI`, chain `0#.NSEI`, lot 65 and Tuesday weekly expiry. It builds a
+two-strike option-chain fixture with `source_label=fixture`. The expiry is
+computed from the trade date, not written by hand. `src/app/indexes/rsi.py`
+defines a typed `RsiProvider`, a labelled `RsiSnapshot` and a
+`FixtureRsiProvider`. RSI remains the only technical gate and is veto-only.
+
+Thin clusters are stopped before proposal calculation. A NIFTY cluster below
+five stories writes `NiftyContext` with `thin_evidence=1`, publishes a
+`nifty_thin_evidence` event and produces no `TradeProposal`.
+
+New SQLite tables store `nifty_context`, `nifty_proposal_explanations` and
+`nifty_news_smoke`. Every viable proposal stores supporting story ids, exact
+PermIDs, matched constituents and weights, sentiment inputs, the labelled RSI
+value, the labelled chain, and all reason codes up to the index decision.
+Central portfolio reasons are joined at read time by `decision_id`.
+
+`scripts/index_runner.py` accepts only `--index nifty` and provides
+`--self-test`, `--replay --session`, `--explain` and `--news-smoke`.
+
+### Synthetic session proof
+
+One complete synthetic session ran from 09:15 to 15:30 IST on 2026-12-03.
+Stored Stage 4 data supplied 24 routed NIFTY stories with zero metadata calls.
+No stored intraday news exists for that date, so 75 fill stories were generated
+with `synthetic_fill=true` in their headline, source code and stored inputs.
+They use an exact stored constituent PermID and weight; they are not presented
+as real Reuters stories.
+
+```text
+agents  22
+session sess-dfc81d78fae1e9af
+window  2026-12-03T03:45:00+00:00 .. 2026-12-03T10:00:00+00:00
+ist     2026-12-03T09:15:00+05:30 .. 2026-12-03T15:30:00+05:30
+ticks   1126 batches 16
+stored  routed 24 metadata_calls 0
+fills   75 labelled synthetic_fill
+context 11 rows
+proposals 16 explanations 15
+executions 4 exit_recorded True
+```
+
+One proposal is `NONE` with zero lots because the real stored stories are
+stale relative to the 09:15 synthetic clock. The 15 explained proposals are the
+viable synthetic-fill proposals, including those later rejected by daily trade
+limits. Four dry-run execution reports were created before the four-trade cap
+was reached. No fill, position or P and L is claimed.
+
+### Verification, 2026-12-03 16:21 IST
+
+`python -m pytest -q --basetemp=.pytest-tmp`:
+
+```text
+202 passed, 6 warnings in 6.85s
+```
+
+`python -m ruff check .`:
+
+```text
+All checks passed!
+```
+
+`python scripts/index_runner.py --index nifty --self-test` produced the
+synthetic-session proof above.
+
+`python scripts/index_runner.py --index nifty --replay --session sess-dfc81d78fae1e9af`
+ran twice and compared:
+
+```text
+cmp identical
+rows    243
+```
+
+Replay validates stored cache keys and returns stored outputs. A unit test
+makes `LexiconClassifier.classify` raise during replay and still gets identical
+byte output. No classifier, model or broker is called on that path.
+
+`python scripts/index_runner.py --index nifty --explain 2ccb3c5b500e5e94b250b87130bf344b73bd5baaf35c87dacc5b6c7ed35cde6b`
+printed the stored evidence. The explained driver was
+`P:4295873232|M:3F`, chain expiry `2026-12-08`, lot 65, RSI 50.0 labelled
+`fixture`, chain labelled `fixture`, five synthetic-fill story ids and the
+exact matched constituent `HDBK.NS`.
+
+`python scripts/index_runner.py --index nifty --news-smoke` performed one real
+LSEG poll. Both verification polls produced a documented no-story result:
+
+```text
+news_smoke no_story raw=1 routed=0
+news_smoke no_story raw=0 routed=0
+```
+
+The result rows are stored in `nifty_news_smoke` with UTC start, end and
+creation instants. No story was fabricated to make the smoke test pass.
+
+CI: pending first push.
+
+### Exact deviations from the Stage 7A prompt
+
+1. **The full-session proof is synthetic.** Stored 2026-12-03 data ends before
+   09:15 IST, so the 09:15 to 15:30 session uses labelled synthetic fills. A
+   real full session during market hours is still pending.
+2. **No stored RSI series exists.** RSI is a labelled fixture, not
+   `stored_context`. The typed provider accepts the label but no provider uses
+   it yet.
+3. **The option chain is a labelled fixture.** Expiry and lot size follow
+   NIFTY config, but the strike, premium and spread are not market quotes.
+4. **Event codes are exact but often absent.** The driver uses `M:3F`, `M:3D0`
+   or `M:3D` when present and `NONE` otherwise. Real stored Reuters stories
+   carried none of those three codes, so their driver keys end in `NONE`.
+5. **Thin NIFTY clusters return before Risk and Decision.** This is stricter
+   than Stage 5, which produced a zero-lot proposal. It is needed because the
+   prompt says a thin cluster must not produce a proposal.
+6. **Non-NIFTY agents remain addressable but unchanged.** They are still in the
+   22-agent registry for Stage 5 and 6 regression tests. Stage 7A adds no
+   BANKNIFTY, FINNIFTY or SENSEX behaviour.
+7. **Central reasons are joined at read time.** The explanation row stores the
+   reasons from Risk, Decision and Main Index. Portfolio and intercepted-order
+   reasons are read by `decision_id` in `--explain`.
+
+### Known limitations
+
+1. Live multi-index routing remains out of scope. Only the NIFTY boundary is
+   enriched in Stage 7A.
+2. `lexicon-1` still cannot read negation or context. The synthetic fills use
+   unambiguous positive words to prove plumbing, not strategy quality.
+3. The four dry-run execution reports are not fills. `filled_qty` remains zero
+   and no position or P and L is inferred.
+4. A real full-session run during market hours is still an observation item.
+5. The real news-smoke poll returned no routed story in both attempts. That is
+   a documented no-story result, not proof that routing works live.
+6. No broker, LLM or market-data adapter was built.
+
+### Exact next step
+
+Stage 7B or the next instruction begins only after Stage 7A is recorded as
+closed. A real full-session run remains pending market hours. Before any
+forward test, the same exact-identifier enrichment must be extended to the
+other two active groups, and the chain and RSI fixtures must be replaced by a
+verified market-data adapter with source labels.
+
+---
+
 ## Findings that change later stages
 
 | # | Finding | Consequence |
@@ -970,6 +1138,9 @@ before any outcome may be labelled live.
 | 17 | **A dry-run execution report cannot prove flatness.** `filled_qty=0` and `broker_order_id=NONE` are deliberately not positions. | Recovery uses the open-session rows and an explicit `mark_flat()` gate. A real broker adapter must add position reconciliation later. |
 | 18 | **A content-addressed order id can collide across sessions.** Cache hits reuse the same decision content, so a globally unique intercepted id built only from content is silently skipped on the next run. | Stage 6 intercepted ids include `session_id`. Execution ids remain Stage 5 content ids and are not evidence of a broker order. |
 | 19 | **A single story cannot reach central.** Stage 5's thin-evidence gate requires five stories before a decision can propose. | Stage 6 fixtures supply five stories per index to exercise collapse, conflict and ledger paths. |
+| 20 | **Real stored Reuters stories have exact PermIDs but usually no signal event code.** The event families used for drivers are absent from the 2026-12-03 stored NIFTY routes. | Driver keys end in `NONE` for those stories. This is honest exactness, not a guessed event label. |
+| 21 | **A thin cluster must stop before proposal calculation.** Stage 5 still emits a zero-lot `TradeProposal` when Decision fails. | Stage 7A records `NiftyThinEvidence` and returns before Risk and Decision for NIFTY. |
+| 22 | **A real 20-second LSEG poll can return no routed story.** Two verification polls returned raw=1 and raw=0 Reuters rows, neither routing to NIFTY. | `nifty_news_smoke` records `no_story` with UTC bounds. The smoke test proves the boundary ran, not that a story was invented. |
 
 ---
 
@@ -977,7 +1148,7 @@ before any outcome may be labelled live.
 
 ### Immediate
 
-Stages 3, 4 and 5 are complete. Stage 5 CI is green on
+Stages 3, 4, 5 and 6 are complete. Stage 7A is complete locally. Stage 5 CI is green on
 `56f7f36084a9a675f9cda2a016f13abad2195947`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
 Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
@@ -986,11 +1157,12 @@ The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
 
-### Stage 6, next
+### Stage 7A, next
 
-Stage 6 is complete locally. Central collapse, the independent portfolio veto,
-intercepted orders, health monitoring, safe recovery and the seven-day ledger
-all have passing tests. Stage 7 is next only on a new instruction.
+Stage 7A is complete locally. Live-boundary reuse, NIFTY context, proposal
+explanations, RSI and chain fixture labels, the full synthetic session, replay,
+explain and news-smoke all have passing tests. A real full-session run remains
+pending market hours. Further index groups begin only on a new instruction.
 
 ### Awaiting user decision, unchanged
 
@@ -1009,19 +1181,21 @@ all have passing tests. Stage 7 is next only on a new instruction.
 
 ## Last successful test
 
-**2026-12-03, 15:29 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 195
-passed, 6 warnings in 6.53s. `python -m ruff check .` passed. The Stage 6
-self-test collapsed three same-sign proposals into one execution report,
-rejected two opposite-sign fixtures, intercepted a limit breach without a new
-ExecutionReport, and kept exit handling alive after a CLOSED session. The
-seven-day ledger printed 11 per-agent rows. The previous local run was 185
-passed after Stage 5.
+**2026-12-03, 16:21 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 202
+passed, 6 warnings in 6.85s. `python -m ruff check .` passed. The Stage 7A
+self-test ran a full 09:15 to 15:30 IST synthetic session, produced 15 explained
+NIFTY proposals and four dry-run execution reports, and recorded the exit path.
+Two replays were byte-identical. The news-smoke command performed one real LSEG
+poll and recorded a documented no-story result. The previous local run was 195
+passed after Stage 6.
 
 ---
 
 ## Exact next step
 
-**Stage 7, only on the next instruction.** Before any forward test, wire Stage
-4 enrichment into the live LSEG boundary so the three active groups produce
-real multi-index drivers. The ledger needs real broker fills before any outcome
-may be labelled live. No Stage 7, 8, 9 or 10 code was started.
+**Stage 7A is complete locally. The next move is only on a new instruction.**
+Run a real full-session observation during market hours and record it before
+claiming a live NIFTY session. If the next instruction extends Stage 7, apply
+the same exact-identifier enrichment to BANKNIFTY and FINNIFTY without touching
+SENSEX. The ledger needs real broker fills before any outcome may be labelled
+live. No Stage 8, 9 or 10 code was started.

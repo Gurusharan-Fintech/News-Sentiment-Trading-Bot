@@ -760,3 +760,149 @@ class Database:
             " ORDER BY created_at, id",
             (start.isoformat(), end.isoformat()),
         )
+
+    # -- Stage 7A: NIFTY context and explanations -------------------------
+
+    def save_nifty_context(
+        self,
+        session_id: str,
+        *,
+        driver_key: str,
+        story_count: int,
+        thin_evidence: bool,
+        weight: float,
+        permids: Sequence[str],
+        matched_constituents: Sequence[dict[str, Any]],
+        rsi: dict[str, Any],
+        chain: dict[str, Any],
+        created_at: datetime,
+    ) -> None:
+        """Store the exact evidence behind one NIFTY driver in one session."""
+        self._write(
+            "INSERT INTO nifty_context"
+            " (session_id, driver_key, story_count, thin_evidence, weight, permids_json,"
+            "  matched_constituents_json, rsi_json, chain_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(session_id, driver_key) DO NOTHING",
+            (
+                session_id,
+                driver_key,
+                int(story_count),
+                int(thin_evidence),
+                round(float(weight), 6),
+                json.dumps(sorted(permids), separators=(",", ":")),
+                json.dumps(list(matched_constituents), sort_keys=True, separators=(",", ":")),
+                json.dumps(rsi, sort_keys=True, separators=(",", ":")),
+                json.dumps(chain, sort_keys=True, separators=(",", ":")),
+                created_at.isoformat(),
+            ),
+        )
+
+    def nifty_contexts_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM nifty_context WHERE session_id = ? ORDER BY driver_key",
+            (session_id,),
+        )
+
+    def save_proposal_explanation(
+        self,
+        session_id: str,
+        *,
+        proposal_id: str,
+        decision_id: str,
+        driver_key: str,
+        story_ids: Sequence[str],
+        permids: Sequence[str],
+        matched_constituents: Sequence[dict[str, Any]],
+        sentiment_inputs: Sequence[dict[str, Any]],
+        rsi: dict[str, Any],
+        chain: dict[str, Any],
+        reason_codes: Sequence[str],
+        created_at: datetime,
+    ) -> None:
+        """Store one explainable NIFTY proposal. No order is implied."""
+        self._write(
+            "INSERT INTO nifty_proposal_explanations"
+            " (session_id, proposal_id, decision_id, driver_key, story_ids_json, permids_json,"
+            "  matched_constituents_json, sentiment_inputs_json, rsi_json, chain_json,"
+            "  reason_codes_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(session_id, proposal_id) DO NOTHING",
+            (
+                session_id,
+                proposal_id,
+                decision_id,
+                driver_key,
+                json.dumps(sorted(story_ids), separators=(",", ":")),
+                json.dumps(sorted(permids), separators=(",", ":")),
+                json.dumps(list(matched_constituents), sort_keys=True, separators=(",", ":")),
+                json.dumps(list(sentiment_inputs), sort_keys=True, separators=(",", ":")),
+                json.dumps(rsi, sort_keys=True, separators=(",", ":")),
+                json.dumps(chain, sort_keys=True, separators=(",", ":")),
+                json.dumps(sorted(reason_codes), separators=(",", ":")),
+                created_at.isoformat(),
+            ),
+        )
+
+    def proposal_explanations_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM nifty_proposal_explanations"
+            " WHERE session_id = ? ORDER BY driver_key, proposal_id",
+            (session_id,),
+        )
+
+    def proposal_explanation(
+        self, proposal_id: str, session_id: str | None = None
+    ) -> sqlite3.Row | None:
+        if session_id is None:
+            rows = self._rows(
+                "SELECT * FROM nifty_proposal_explanations"
+                " WHERE proposal_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+                (proposal_id,),
+            )
+        else:
+            rows = self._rows(
+                "SELECT * FROM nifty_proposal_explanations"
+                " WHERE proposal_id = ? AND session_id = ? ORDER BY id DESC LIMIT 1",
+                (proposal_id, session_id),
+            )
+        return rows[0] if rows else None
+
+    def save_nifty_news_smoke(
+        self,
+        session_id: str,
+        *,
+        start: datetime,
+        end: datetime,
+        raw_stories: int,
+        routed_stories: int,
+        result: str,
+        story_ids: Sequence[str],
+        created_at: datetime,
+    ) -> None:
+        """Record the outcome of one real poll, including a documented no-story poll."""
+        allowed = {"routed", "no_story", "session_error", "poll_error"}
+        if result not in allowed:
+            raise ValueError(f"unknown news-smoke result {result!r}")
+        self._write(
+            "INSERT INTO nifty_news_smoke"
+            " (session_id, start_utc, end_utc, raw_stories, routed_stories, result,"
+            "  story_ids_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                start.isoformat(),
+                end.isoformat(),
+                int(raw_stories),
+                int(routed_stories),
+                result,
+                json.dumps(sorted(story_ids), separators=(",", ":")),
+                created_at.isoformat(),
+            ),
+        )
+
+    def nifty_news_smokes_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM nifty_news_smoke WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        )
