@@ -28,3 +28,6 @@ dist/
 # Editor and OS noise
 .DS_Store
 Thumbs.db
+
+# pytest scratch space, kept out of the system temp directory
+.pytest-tmp/
