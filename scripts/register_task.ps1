@@ -67,20 +67,25 @@ $action = New-ScheduledTaskAction -Execute $PythonwPath `
     -Argument ('"{0}"' -f $supervisor) `
     -WorkingDirectory $projectRoot
 
-# At logon, then every N minutes for as long as the machine is up. The
-# repetition pattern is built explicitly so the duration is empty, which means
-# indefinite; a bounded duration would silently stop the scheduler.
+# Two triggers, deliberately.
 #
-# The user must be named explicitly. An AtLogOn trigger with no user means "any
-# user", and registering that needs elevation. Naming the current user keeps the
-# task in the user's own context, which is also what a desktop LSEG session
-# requires.
+# A logon trigger fires once, at logon. Attaching a repetition pattern to it
+# does not make it repeat while the user stays logged on: the pattern starts
+# from a firing, and the last firing was hours ago. That was measured, not
+# assumed, and it is why the first version of this script never ran again.
+#
+# So: one logon trigger with no repetition, plus one time trigger whose start
+# boundary is midnight today and whose repetition is every N minutes with an
+# empty duration, which means indefinitely. The start boundary is not a
+# decision point; the supervisor decides from UTC and IST on every tick, so a
+# timezone change can only shift the phase by at most one interval.
 $currentUser = "$env:USERDOMAIN\$env:USERNAME"
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
-$pattern = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes $RepeatMinutes)
-$trigger.Repetition = $pattern.Repetition
-$trigger.Repetition.Duration = ""
-$trigger.Repetition.StopAtDurationEnd = $false
+
+$logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
+
+$repeatTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes $RepeatMinutes)
+$repeatTrigger.Repetition.Duration = ""
+$repeatTrigger.Repetition.StopAtDurationEnd = $false
 
 $settings = New-ScheduledTaskSettingsSet `
     -StartWhenAvailable `
@@ -94,7 +99,7 @@ $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interact
 try {
     Register-ScheduledTask -TaskName $TaskName `
         -Action $action `
-        -Trigger $trigger `
+        -Trigger @($logonTrigger, $repeatTrigger) `
         -Settings $settings `
         -Principal $principal `
         -Description "LSEG news trader supervisor. Every 5 minutes, decides from UTC and IST. Writes logs\heartbeat.log." `

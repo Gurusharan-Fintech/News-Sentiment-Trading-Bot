@@ -2,7 +2,7 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 07:38 IST (2026-12-03T02:08:56Z). Computed, not
+Last updated: 2026-12-03 07:45 IST (2026-12-03T02:15:23Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 3 build session.
@@ -106,20 +106,29 @@ was removed. The file was restored byte-identical.
 ### Scheduler
 
 ```
-Trigger : LogonTrigger  <Repetition><Interval>PT5M</Interval></Repetition>
-          UserId GURUSHARAN-BOOK\gurus
-Settings: StartWhenAvailable true, MultipleInstances IgnoreNew, limit PT4M
-Principal: InteractiveToken
+Trigger 1 : LogonTrigger, UserId GURUSHARAN-BOOK\gurus, no repetition
+Trigger 2 : TimeTrigger StartBoundary 2026-12-03T00:00:00+08:00
+            <Repetition><Interval>PT5M</Interval></Repetition>   no Duration
+Settings  : StartWhenAvailable true, MultipleInstances IgnoreNew, limit PT4M
+Principal : InteractiveToken
 ```
 
-There is no fixed time anywhere in the trigger, so a timezone change cannot move
-it. The old `LSEGNewsTrader-Heartbeat` task, which had a fixed time, was removed.
+Two triggers, because one does not work. The first version attached the
+repetition to the logon trigger; measured, it fired once at registration and
+never again (`LastRunTime 09:35:44`, `NextRunTime` empty, no further heartbeat
+lines for forty minutes). A logon trigger fires once, at logon, and its
+repetition starts from that firing; registering after logon means waiting for
+the next logon. With the separate time trigger, `LastRunTime 10:15:01` and
+`NextRunTime 10:20:00` — the five-minute cadence is real.
+
+Neither trigger carries a decision time. The supervisor decides from UTC and IST
+on every tick, so a timezone change can shift the phase by at most one interval.
 
 One tick, run through the task itself:
 
 ```
-ts_utc=2026-12-03T01:35:47Z ts_ist=2026-12-03T07:05:47+05:30 event=supervisor
-state=outside_window pid=105720 session_pid=- trade_date=2026-12-03
+ts_utc=2026-12-03T02:15:02Z ts_ist=2026-12-03T07:45:02+05:30 event=supervisor
+state=outside_window pid=52396 session_pid=- trade_date=2026-12-03
 window_ist=09:15-15:30 window_utc=03:45-10:00
 ```
 
@@ -244,6 +253,7 @@ config/base.toml              [market] documented as IST
 | 3 | **Fundamental columns are display names**, not mnemonics: `P/E (Daily Time Series Ratio)`, `Company Common Name`. | Match by prefix, not by the field name. |
 | 4 | **`open_session()` can return while the link is dead.** | Only a data call proves a session. `health_check` is the gate, not `open()`. |
 | 5 | Source codes are `NS:RTRS`, not `RTRS`. | Share calculations must match on suffix. |
+| 6 | **A repetition attached to a logon trigger does not repeat.** It fired once and stopped. | A repeating schedule needs a separate time trigger with an indefinite repetition. Measured, not assumed. |
 
 ---
 
