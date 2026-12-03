@@ -2,7 +2,7 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 02:32 IST (2026-12-03T21:02:49Z). Computed, not
+Last updated: 2026-12-04 02:35 IST (2026-12-03T21:05:29Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 7A correction, every TradeProposal explained.
@@ -1097,7 +1097,10 @@ creation instants. No story was fabricated to make the smoke test pass.
 Stage 7A implementation CI was green on commit
 `27f0704eb7c63efe9aaa17bcd7429042de42a710`.
 Run: https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47090433344
-Correction CI: pending push.
+Correction CI is green on commit
+`e2f61ae3a0c8b00f81314344a4e2da09c97e9ce2`.
+Run: https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47202725241
+A documentation-only follow-up commit records this URL.
 
 ### Exact deviations from the Stage 7A prompt
 
@@ -1190,7 +1193,8 @@ Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47081723150
 Stage 7A CI is green on `27f0704eb7c63efe9aaa17bcd7429042de42a710`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47090433344
-The Stage 7A correction CI is pending push.
+The Stage 7A correction CI is green on `e2f61ae3a0c8b00f81314344a4e2da09c97e9ce2`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47202725241
 The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
