@@ -2,7 +2,7 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 16:21 IST (2026-12-03T10:51:35Z). Computed, not
+Last updated: 2026-12-03 16:23 IST (2026-12-03T10:53:41Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 7A NIFTY index group session.
@@ -1067,7 +1067,9 @@ news_smoke no_story raw=0 routed=0
 The result rows are stored in `nifty_news_smoke` with UTC start, end and
 creation instants. No story was fabricated to make the smoke test pass.
 
-CI: pending first push.
+CI: green on commit `27f0704eb7c63efe9aaa17bcd7429042de42a710`.
+Run: https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47090433344
+A documentation-only follow-up commit records this URL.
 
 ### Exact deviations from the Stage 7A prompt
 
@@ -1153,6 +1155,8 @@ Stages 3, 4, 5 and 6 are complete. Stage 7A is complete locally. Stage 5 CI is g
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
 Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47081723150
+Stage 7A CI is green on `27f0704eb7c63efe9aaa17bcd7429042de42a710`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47090433344
 The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
