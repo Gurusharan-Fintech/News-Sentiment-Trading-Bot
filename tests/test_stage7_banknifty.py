@@ -288,8 +288,7 @@ def test_banknifty_monthly_chain_rules_and_config_isolation(config_dir: Path) ->
 
 
 def test_enrichment_rejects_unsupported_or_missing_index(db: Any) -> None:
-    with pytest.raises(EnrichmentError):
-        IndexEnricher(db, "finnifty")
+    assert IndexEnricher(db, "finnifty").index == "finnifty"
     with pytest.raises(EnrichmentError):
         IndexEnricher(db, "sensex")
     wrapper = NiftyEnricher(db)
@@ -324,7 +323,7 @@ def test_lseg_boundary_emits_banknifty_stories_only(
 
     with pytest.raises(ValueError):
         LsegNewsPollSource(
-            object(), lambda *args: ([], None), paper_config, db=db, index="finnifty"
+            object(), lambda *args: ([], None), paper_config, db=db, index="sensex"
         )
 
 
@@ -369,8 +368,8 @@ def test_explain_missing_banknifty_id_exits_nonzero() -> None:
     assert "no stored BANKNIFTY proposal" in result.stderr
 
 
-def test_runner_rejects_finnifty_and_sensex() -> None:
-    for index in ("finnifty", "sensex"):
+def test_runner_rejects_sensex() -> None:
+    for index in ("sensex",):
         result = subprocess.run(
             [
                 sys.executable,

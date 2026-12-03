@@ -375,3 +375,64 @@ CREATE TABLE IF NOT EXISTS banknifty_news_smoke (
 
 CREATE INDEX IF NOT EXISTS idx_banknifty_smoke_session
     ON banknifty_news_smoke (session_id, created_at);
+
+-- Stage 7C additions. FINNIFTY keeps separate tables so NIFTY and BANKNIFTY
+-- replay row shapes are unchanged. All rows are dry-run evidence.
+
+CREATE TABLE IF NOT EXISTS finnifty_context (
+    id                        INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id                TEXT NOT NULL,
+    driver_key                TEXT NOT NULL,
+    story_count               INTEGER NOT NULL,
+    thin_evidence             INTEGER NOT NULL,
+    weight                    REAL NOT NULL,
+    permids_json              TEXT NOT NULL,
+    matched_constituents_json TEXT NOT NULL,
+    rsi_json                  TEXT NOT NULL,
+    chain_json                TEXT NOT NULL,
+    created_at                TEXT NOT NULL,
+    UNIQUE (session_id, driver_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_finnifty_context_session
+    ON finnifty_context (session_id, driver_key);
+
+CREATE TABLE IF NOT EXISTS finnifty_proposal_explanations (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id                  TEXT NOT NULL,
+    proposal_id                 TEXT NOT NULL,
+    decision_id                 TEXT NOT NULL,
+    driver_key                  TEXT NOT NULL,
+    event_code                  TEXT NOT NULL DEFAULT 'NONE',
+    story_ids_json              TEXT NOT NULL,
+    permids_json                TEXT NOT NULL,
+    matched_constituents_json   TEXT NOT NULL,
+    sentiment_inputs_json       TEXT NOT NULL,
+    rsi_json                    TEXT NOT NULL,
+    chain_json                  TEXT NOT NULL,
+    risk_reason_codes_json      TEXT NOT NULL DEFAULT '[]',
+    decision_reason_codes_json  TEXT NOT NULL DEFAULT '[]',
+    main_index_reason_codes_json TEXT NOT NULL DEFAULT '[]',
+    central_reason_codes_json   TEXT NOT NULL DEFAULT '[]',
+    reason_codes_json           TEXT NOT NULL,
+    created_at                  TEXT NOT NULL,
+    UNIQUE (session_id, proposal_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_finnifty_explanation_proposal
+    ON finnifty_proposal_explanations (proposal_id, session_id);
+
+CREATE TABLE IF NOT EXISTS finnifty_news_smoke (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id      TEXT NOT NULL,
+    start_utc       TEXT NOT NULL,
+    end_utc         TEXT NOT NULL,
+    raw_stories     INTEGER NOT NULL,
+    routed_stories  INTEGER NOT NULL,
+    result          TEXT NOT NULL,
+    story_ids_json  TEXT NOT NULL,
+    created_at      TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_finnifty_smoke_session
+    ON finnifty_news_smoke (session_id, created_at);

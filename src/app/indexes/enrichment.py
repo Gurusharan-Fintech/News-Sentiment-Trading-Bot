@@ -7,10 +7,10 @@ seen before is not scored or routed twice: metadata and routing are read from
 SQLite first, and the Sentiment Agent caches its own output by content key.
 
 `driver_key` is built only from the exact matched PermID and an exact event
-code. There is no name matching and no keyword guessing. Stage 7B supports
-NIFTY and BANKNIFTY. FINNIFTY and SENSEX are rejected, not silently borrowed
-from another index. The `NiftyEnricher` wrapper preserves the Stage 7A API and
-output.
+code. There is no name matching and no keyword guessing. Stage 7C supports
+NIFTY, BANKNIFTY and FINNIFTY. SENSEX is rejected, not silently borrowed from
+another index. The `NiftyEnricher` and `BankniftyEnricher` wrappers preserve
+their Stage 7A and 7B APIs and output.
 
 What this module does not do: it does not classify sentiment, decide, size a
 trade, call a broker or place an order.
@@ -36,7 +36,7 @@ log = structlog.get_logger(__name__)
 THIN_EVIDENCE_THRESHOLD = 5
 EVENT_CODE = "NONE"
 SIGNAL_EVENT_CODES = ("M:3F", "M:3D0", "M:3D")
-SUPPORTED_INDICES = ("nifty", "banknifty")
+SUPPORTED_INDICES = ("nifty", "banknifty", "finnifty")
 
 
 class EnrichmentError(RuntimeError):
@@ -334,6 +334,19 @@ class BankniftyEnricher(IndexEnricher):
         super().__init__(db, "banknifty", limiter, now_fn=now_fn)
 
 
+class FinniftyEnricher(IndexEnricher):
+    """Stage 7C convenience wrapper for FINNIFTY only."""
+
+    def __init__(
+        self,
+        db: Any,
+        limiter: RateLimiter | None = None,
+        *,
+        now_fn: Any = now_utc,
+    ) -> None:
+        super().__init__(db, "finnifty", limiter, now_fn=now_fn)
+
+
 __all__ = [
     "EVENT_CODE",
     "SIGNAL_EVENT_CODES",
@@ -343,6 +356,7 @@ __all__ = [
     "EnrichedStory",
     "EnrichmentError",
     "EnrichmentResult",
+    "FinniftyEnricher",
     "IndexEnricher",
     "NiftyEnricher",
     "driver_key_for",

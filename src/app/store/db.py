@@ -1138,3 +1138,176 @@ class Database:
             "SELECT * FROM banknifty_news_smoke WHERE session_id = ? ORDER BY id",
             (session_id,),
         )
+
+    # -- Stage 7C: FINNIFTY context and explanations ----------------------
+
+    def save_finnifty_context(
+        self,
+        session_id: str,
+        *,
+        driver_key: str,
+        story_count: int,
+        thin_evidence: bool,
+        weight: float,
+        permids: Sequence[str],
+        matched_constituents: Sequence[dict[str, Any]],
+        rsi: dict[str, Any],
+        chain: dict[str, Any],
+        created_at: datetime,
+    ) -> None:
+        """Store the exact evidence behind one FINNIFTY driver."""
+        self._write(
+            "INSERT INTO finnifty_context"
+            " (session_id, driver_key, story_count, thin_evidence, weight, permids_json,"
+            "  matched_constituents_json, rsi_json, chain_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(session_id, driver_key) DO NOTHING",
+            (
+                session_id,
+                driver_key,
+                int(story_count),
+                int(thin_evidence),
+                round(float(weight), 6),
+                json.dumps(sorted(permids), separators=(",", ":")),
+                json.dumps(list(matched_constituents), sort_keys=True, separators=(",", ":")),
+                json.dumps(rsi, sort_keys=True, separators=(",", ":")),
+                json.dumps(chain, sort_keys=True, separators=(",", ":")),
+                created_at.isoformat(),
+            ),
+        )
+
+    def finnifty_contexts_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM finnifty_context WHERE session_id = ? ORDER BY driver_key",
+            (session_id,),
+        )
+
+    def save_finnifty_proposal_explanation(
+        self,
+        session_id: str,
+        *,
+        proposal_id: str,
+        decision_id: str,
+        driver_key: str,
+        event_code: str,
+        story_ids: Sequence[str],
+        permids: Sequence[str],
+        matched_constituents: Sequence[dict[str, Any]],
+        sentiment_inputs: Sequence[dict[str, Any]],
+        rsi: dict[str, Any],
+        chain: dict[str, Any],
+        risk_reason_codes: Sequence[str],
+        decision_reason_codes: Sequence[str],
+        main_index_reason_codes: Sequence[str],
+        central_reason_codes: Sequence[str],
+        reason_codes: Sequence[str],
+        created_at: datetime,
+    ) -> None:
+        """Store one explainable FINNIFTY proposal. No order is implied."""
+        self._write(
+            "INSERT INTO finnifty_proposal_explanations"
+            " (session_id, proposal_id, decision_id, driver_key, event_code, story_ids_json,"
+            "  permids_json, matched_constituents_json, sentiment_inputs_json, rsi_json,"
+            "  chain_json, risk_reason_codes_json, decision_reason_codes_json,"
+            "  main_index_reason_codes_json, central_reason_codes_json, reason_codes_json,"
+            "  created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(session_id, proposal_id) DO UPDATE SET"
+            "   decision_id = excluded.decision_id,"
+            "   driver_key = excluded.driver_key,"
+            "   event_code = excluded.event_code,"
+            "   story_ids_json = excluded.story_ids_json,"
+            "   permids_json = excluded.permids_json,"
+            "   matched_constituents_json = excluded.matched_constituents_json,"
+            "   sentiment_inputs_json = excluded.sentiment_inputs_json,"
+            "   rsi_json = excluded.rsi_json,"
+            "   chain_json = excluded.chain_json,"
+            "   risk_reason_codes_json = excluded.risk_reason_codes_json,"
+            "   decision_reason_codes_json = excluded.decision_reason_codes_json,"
+            "   main_index_reason_codes_json = excluded.main_index_reason_codes_json,"
+            "   central_reason_codes_json = excluded.central_reason_codes_json,"
+            "   reason_codes_json = excluded.reason_codes_json,"
+            "   created_at = excluded.created_at",
+            (
+                session_id,
+                proposal_id,
+                decision_id,
+                driver_key,
+                event_code,
+                json.dumps(sorted(story_ids), separators=(",", ":")),
+                json.dumps(sorted(permids), separators=(",", ":")),
+                json.dumps(list(matched_constituents), sort_keys=True, separators=(",", ":")),
+                json.dumps(list(sentiment_inputs), sort_keys=True, separators=(",", ":")),
+                json.dumps(rsi, sort_keys=True, separators=(",", ":")),
+                json.dumps(chain, sort_keys=True, separators=(",", ":")),
+                json.dumps(sorted(risk_reason_codes), separators=(",", ":")),
+                json.dumps(sorted(decision_reason_codes), separators=(",", ":")),
+                json.dumps(sorted(main_index_reason_codes), separators=(",", ":")),
+                json.dumps(sorted(central_reason_codes), separators=(",", ":")),
+                json.dumps(sorted(reason_codes), separators=(",", ":")),
+                created_at.isoformat(),
+            ),
+        )
+
+    def finnifty_proposal_explanations_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM finnifty_proposal_explanations"
+            " WHERE session_id = ? ORDER BY driver_key, proposal_id",
+            (session_id,),
+        )
+
+    def finnifty_proposal_explanation(
+        self, proposal_id: str, session_id: str | None = None
+    ) -> sqlite3.Row | None:
+        if session_id is None:
+            rows = self._rows(
+                "SELECT * FROM finnifty_proposal_explanations"
+                " WHERE proposal_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+                (proposal_id,),
+            )
+        else:
+            rows = self._rows(
+                "SELECT * FROM finnifty_proposal_explanations"
+                " WHERE proposal_id = ? AND session_id = ? ORDER BY id DESC LIMIT 1",
+                (proposal_id, session_id),
+            )
+        return rows[0] if rows else None
+
+    def save_finnifty_news_smoke(
+        self,
+        session_id: str,
+        *,
+        start: datetime,
+        end: datetime,
+        raw_stories: int,
+        routed_stories: int,
+        result: str,
+        story_ids: Sequence[str],
+        created_at: datetime,
+    ) -> None:
+        """Record one real FINNIFTY poll, including a documented no-story poll."""
+        allowed = {"routed", "no_story", "session_error", "poll_error"}
+        if result not in allowed:
+            raise ValueError(f"unknown news-smoke result {result!r}")
+        self._write(
+            "INSERT INTO finnifty_news_smoke"
+            " (session_id, start_utc, end_utc, raw_stories, routed_stories, result,"
+            "  story_ids_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                start.isoformat(),
+                end.isoformat(),
+                int(raw_stories),
+                int(routed_stories),
+                result,
+                json.dumps(sorted(story_ids), separators=(",", ":")),
+                created_at.isoformat(),
+            ),
+        )
+
+    def finnifty_news_smokes_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM finnifty_news_smoke WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        )

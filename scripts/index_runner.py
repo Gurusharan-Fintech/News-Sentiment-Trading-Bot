@@ -1,7 +1,7 @@
 """Stage 7 index runner. Dry run only.
 
-This runner accepts `--index nifty` and `--index banknifty`. FINNIFTY and SENSEX
-are rejected, because Stage 7 builds one group at a time. `--self-test` runs one
+This runner accepts `--index nifty`, `--index banknifty` and `--index finnifty`.
+SENSEX is rejected, because Stage 7 builds one group at a time. `--self-test` runs one
 complete synthetic session from 09:15 to 15:30 IST on 2026-12-03, using stored
 Stage 4 stories and explicitly labelled synthetic fills where no stored
 intraday news exists. `--replay` rebuilds a stored session from content-addressed
@@ -13,9 +13,10 @@ story.
 Usage:
     python scripts/index_runner.py --index nifty --self-test
     python scripts/index_runner.py --index banknifty --self-test
+    python scripts/index_runner.py --index finnifty --self-test
     python scripts/index_runner.py --index nifty --replay --session <id>
     python scripts/index_runner.py --index banknifty --explain <proposal_id>
-    python scripts/index_runner.py --index banknifty --news-smoke
+    python scripts/index_runner.py --index finnifty --news-smoke
 """
 
 from __future__ import annotations
@@ -55,8 +56,8 @@ LOG_PATH = ROOT / "logs" / "index.log"
 SESSION_DATE = date(2026, 12, 3)
 POLL_INTERVAL_S = 20
 FILL_EVERY_POLLS = 60
-SUPPORTED_INDICES = ("nifty", "banknifty")
-INDEX_LABELS = {"nifty": "NIFTY", "banknifty": "BANKNIFTY"}
+SUPPORTED_INDICES = ("nifty", "banknifty", "finnifty")
+INDEX_LABELS = {"nifty": "NIFTY", "banknifty": "BANKNIFTY", "finnifty": "FINNIFTY"}
 NIFTY_FILL_HEADLINES = (
     "SYNTHETIC_FILL NIFTY constituent profit surge and revenue guidance beats estimates",
     "SYNTHETIC_FILL NIFTY constituent margins expand and order book climbs",
@@ -78,6 +79,20 @@ BANKNIFTY_STALE_HEADLINES = (
     "SYNTHETIC_STALE_FILL BANKNIFTY constituent gains from an old stored window",
     "SYNTHETIC_STALE_FILL BANKNIFTY constituent dividend from an old stored window",
 )
+FINNIFTY_FILL_HEADLINES = (
+    "SYNTHETIC_FILL FINNIFTY constituent profit surge and credit growth beats estimates",
+    "SYNTHETIC_FILL FINNIFTY constituent margins expand and loan book climbs",
+    "SYNTHETIC_FILL FINNIFTY constituent upgrade follows stronger quarterly results",
+    "SYNTHETIC_FILL FINNIFTY constituent gains share as asset quality improves",
+    "SYNTHETIC_FILL FINNIFTY constituent wins approval and raises dividend",
+)
+FINNIFTY_STALE_HEADLINES = (
+    "SYNTHETIC_STALE_FILL FINNIFTY constituent profit surge from an old stored window",
+    "SYNTHETIC_STALE_FILL FINNIFTY constituent margins expanded in an old stored window",
+    "SYNTHETIC_STALE_FILL FINNIFTY constituent upgrade from an old stored window",
+    "SYNTHETIC_STALE_FILL FINNIFTY constituent gains from an old stored window",
+    "SYNTHETIC_STALE_FILL FINNIFTY constituent dividend from an old stored window",
+)
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -96,7 +111,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _stored_stories(db: Any, index: str, config: Any) -> list[Story]:
-    if index == "banknifty":
+    if index in ("banknifty", "finnifty"):
         rows = db.news_for_index(index)
     else:
         start, end = overnight_window(SESSION_DATE, config.market)
@@ -141,8 +156,18 @@ def _synthetic_fill_stories(
     weight = float(rows[0]["weight"])
     constituent = _constituent(rows[0])
     driver_key = f"{permid_code}|M:3F"
-    prefix = "SYN-FILL" if index == "nifty" else "SYN-BANK-FILL"
-    headlines = NIFTY_FILL_HEADLINES if index == "nifty" else BANKNIFTY_FILL_HEADLINES
+    prefixes = {
+        "nifty": "SYN-FILL",
+        "banknifty": "SYN-BANK-FILL",
+        "finnifty": "SYN-FIN-FILL",
+    }
+    headline_sets = {
+        "nifty": NIFTY_FILL_HEADLINES,
+        "banknifty": BANKNIFTY_FILL_HEADLINES,
+        "finnifty": FINNIFTY_FILL_HEADLINES,
+    }
+    prefix = prefixes[index]
+    headlines = headline_sets[index]
     return [
         {
             "story_id": f"{prefix}-{sequence:04d}-{number}",
@@ -169,20 +194,29 @@ def _synthetic_fill_stories(
     ]
 
 
-def _stale_fill_stories(db: Any, at: datetime, sequence: int) -> list[dict[str, Any]]:
-    """Five explicitly stale BANKNIFTY fills used to prove zero-lot explanation."""
-    rows = db.get_constituents("banknifty")
+def _stale_fill_stories(
+    db: Any, index: str, at: datetime, sequence: int
+) -> list[dict[str, Any]]:
+    """Five explicitly stale fills used to prove zero-lot explanation."""
+    rows = db.get_constituents(index)
     if len(rows) < 2 or not rows[1]["permid"]:
-        raise RuntimeError("BANKNIFTY stale fills need two stored constituent PermIDs")
+        raise RuntimeError(f"{INDEX_LABELS[index]} stale fills need two stored PermIDs")
     permid_code = f"P:{rows[1]['permid']}"
     weight = float(rows[1]["weight"])
     constituent = _constituent(rows[1])
     published = at - timedelta(days=1)
+    prefixes = {"banknifty": "SYN-BANK-STALE", "finnifty": "SYN-FIN-STALE"}
+    headline_sets = {
+        "banknifty": BANKNIFTY_STALE_HEADLINES,
+        "finnifty": FINNIFTY_STALE_HEADLINES,
+    }
+    prefix = prefixes[index]
+    headlines = headline_sets[index]
     return [
         {
-            "story_id": f"SYN-BANK-STALE-{sequence:04d}-{number}",
-            "index": "banknifty",
-            "headline": BANKNIFTY_STALE_HEADLINES[number - 1],
+            "story_id": f"{prefix}-{sequence:04d}-{number}",
+            "index": index,
+            "headline": headlines[number - 1],
             "published_at": published.isoformat(),
             "source_code": "NS:RTRS/SYNTHETIC_STALE_FILL",
             "subject_codes": [permid_code, "M:3F", "G:5B"],
@@ -237,8 +271,8 @@ def _run_synthetic_session(
             if ticks == 0:
                 batch.extend(boundary)
                 real_stories = len(boundary)
-                if index == "banknifty":
-                    stale = _stale_fill_stories(db, moment, 0)
+                if index in ("banknifty", "finnifty"):
+                    stale = _stale_fill_stories(db, index, moment, 0)
                     batch.extend(stale)
                     stale_stories = len(stale)
             elapsed = (moment - start).total_seconds()
@@ -281,23 +315,32 @@ def _run_synthetic_session(
 
 
 def _context_rows(db: Any, index: str, session_id: str) -> list[sqlite3.Row]:
-    if index == "nifty":
-        return db.nifty_contexts_for(session_id)
-    return db.banknifty_contexts_for(session_id)
+    readers = {
+        "nifty": db.nifty_contexts_for,
+        "banknifty": db.banknifty_contexts_for,
+        "finnifty": db.finnifty_contexts_for,
+    }
+    return readers[index](session_id)
 
 
 def _explanation_rows(db: Any, index: str, session_id: str) -> list[sqlite3.Row]:
-    if index == "nifty":
-        return db.proposal_explanations_for(session_id)
-    return db.banknifty_proposal_explanations_for(session_id)
+    readers = {
+        "nifty": db.proposal_explanations_for,
+        "banknifty": db.banknifty_proposal_explanations_for,
+        "finnifty": db.finnifty_proposal_explanations_for,
+    }
+    return readers[index](session_id)
 
 
 def _find_explanation(
     db: Any, index: str, proposal_id: str, session_id: str | None
 ) -> sqlite3.Row | None:
-    if index == "nifty":
-        return db.proposal_explanation(proposal_id, session_id)
-    return db.banknifty_proposal_explanation(proposal_id, session_id)
+    readers = {
+        "nifty": db.proposal_explanation,
+        "banknifty": db.banknifty_proposal_explanation,
+        "finnifty": db.finnifty_proposal_explanation,
+    }
+    return readers[index](proposal_id, session_id)
 
 
 def _save_smoke(
@@ -313,19 +356,12 @@ def _save_smoke(
     story_ids: list[str],
     created_at: datetime,
 ) -> None:
-    if index == "nifty":
-        db.save_nifty_news_smoke(
-            session_id,
-            start=start,
-            end=end,
-            raw_stories=raw_stories,
-            routed_stories=routed_stories,
-            result=result,
-            story_ids=story_ids,
-            created_at=created_at,
-        )
-        return
-    db.save_banknifty_news_smoke(
+    writers = {
+        "nifty": db.save_nifty_news_smoke,
+        "banknifty": db.save_banknifty_news_smoke,
+        "finnifty": db.save_finnifty_news_smoke,
+    }
+    writers[index](
         session_id,
         start=start,
         end=end,
@@ -446,7 +482,12 @@ def _explain(index: str, proposal_id: str, session_id: str | None) -> int:
             }
             for item in db.execution_reports_for(stored_session)
         ]
-        context_key = "nifty_context" if index == "nifty" else "banknifty_context"
+        context_keys = {
+            "nifty": "nifty_context",
+            "banknifty": "banknifty_context",
+            "finnifty": "finnifty_context",
+        }
+        context_key = context_keys[index]
         payload = {
             "index": index,
             "proposal_id": proposal_id,

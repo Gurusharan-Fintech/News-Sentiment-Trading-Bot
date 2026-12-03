@@ -38,6 +38,7 @@ from .clock import now_utc, to_utc
 from .eventbus import BusEvent, EventBus
 from .indexes.banknifty import BankniftyChainAdapter
 from .indexes.enrichment import THIN_EVIDENCE_THRESHOLD, IndexEnricher
+from .indexes.finnifty import FinniftyChainAdapter
 from .indexes.nifty import NiftyChainAdapter
 from .indexes.rsi import FixtureRsiProvider, RsiProvider, RsiSnapshot
 from .latency import LatencyRecorder
@@ -50,8 +51,12 @@ log = structlog.get_logger(__name__)
 ALL_INDICES = ("nifty", "banknifty", "finnifty", "sensex")
 ACTIVE_INDICES = ("nifty", "banknifty", "finnifty")
 SHADOW_INDICES = ("sensex",)
-STAGE7_INDICES = ("nifty", "banknifty")
-THIN_OUTPUT_TYPES = {"nifty": "NiftyThinEvidence", "banknifty": "BankniftyThinEvidence"}
+STAGE7_INDICES = ("nifty", "banknifty", "finnifty")
+THIN_OUTPUT_TYPES = {
+    "nifty": "NiftyThinEvidence",
+    "banknifty": "BankniftyThinEvidence",
+    "finnifty": "FinniftyThinEvidence",
+}
 DEFAULT_MAX_SPREAD_PCT = 0.15
 
 
@@ -227,6 +232,7 @@ class IntradaySession:
         rsi_provider: RsiProvider | None = None,
         nifty_chain: NiftyChainAdapter | None = None,
         banknifty_chain: BankniftyChainAdapter | None = None,
+        finnifty_chain: FinniftyChainAdapter | None = None,
         replay: bool = False,
     ) -> None:
         self.db = db
@@ -255,14 +261,17 @@ class IntradaySession:
         self.rsi_provider = rsi_provider or FixtureRsiProvider()
         self.nifty_chain = nifty_chain or NiftyChainAdapter(config)
         self.banknifty_chain = banknifty_chain or BankniftyChainAdapter(config)
+        self.finnifty_chain = finnifty_chain or FinniftyChainAdapter(config)
         self.index_chains = {
             "nifty": self.nifty_chain,
             "banknifty": self.banknifty_chain,
+            "finnifty": self.finnifty_chain,
         }
         fixtures = dict(chain_fixtures or {name: default_chain(name) for name in ALL_INDICES})
         trade_date = date.fromisoformat(self.trade_date)
         fixtures["nifty"] = self.nifty_chain.chain(trade_date)
         fixtures["banknifty"] = self.banknifty_chain.chain(trade_date)
+        fixtures["finnifty"] = self.finnifty_chain.chain(trade_date)
         self.chain_fixtures = fixtures
         self.state = "NO_TRADE"
         self.entries_allowed = False
@@ -544,6 +553,20 @@ class IntradaySession:
                 created_at=moment,
             )
             return
+        if index == "finnifty":
+            self.db.save_finnifty_context(
+                self.session_id,
+                driver_key=driver_key,
+                story_count=len(story_ids),
+                thin_evidence=thin,
+                weight=sum(float(story.get("weight", 1.0)) for _, story in items),
+                permids=permids,
+                matched_constituents=constituents,
+                rsi=rsi.to_dict(),
+                chain=chain_context,
+                created_at=moment,
+            )
+            return
         raise ValueError(f"index {index!r} has no Stage 7 context store")
 
     def _save_index_explanation(
@@ -593,6 +616,9 @@ class IntradaySession:
             return
         if index == "banknifty":
             self.db.save_banknifty_proposal_explanation(self.session_id, **fields)
+            return
+        if index == "finnifty":
+            self.db.save_finnifty_proposal_explanation(self.session_id, **fields)
             return
         raise ValueError(f"index {index!r} has no Stage 7 explanation store")
 
@@ -1068,6 +1094,22 @@ class IntradaySession:
                 {
                     "output_type": "BankniftyProposalExplanation",
                     "agent_name": "banknifty.explanation",
+                    "output": canonical_json(dict(row)),
+                }
+            )
+        for row in self.db.finnifty_contexts_for(session_id):
+            results.append(
+                {
+                    "output_type": "FinniftyContext",
+                    "agent_name": "finnifty.enrichment",
+                    "output": canonical_json(dict(row)),
+                }
+            )
+        for row in self.db.finnifty_proposal_explanations_for(session_id):
+            results.append(
+                {
+                    "output_type": "FinniftyProposalExplanation",
+                    "agent_name": "finnifty.explanation",
                     "output": canonical_json(dict(row)),
                 }
             )

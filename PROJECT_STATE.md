@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 03:04 IST (2026-12-03T21:34:44Z). Computed, not
+Last updated: 2026-12-04 03:22 IST (2026-12-03T21:52:29Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 7B BANKNIFTY index group session.
+Updated by: Stage 7C FINNIFTY index group session.
 
 ---
 
@@ -42,7 +42,11 @@ fixture and remains veto-only. BANKNIFTY, FINNIFTY and SENSEX are unchanged.
 Stage 7B — BANKNIFTY index group only — **complete locally on 2026-12-04.** The
 NIFTY enrichment path is index-aware with a compatibility wrapper. BANKNIFTY
 uses its own config, monthly expiry, stored constituents, context tables and
-explanations. FINNIFTY and SENSEX are not implemented.
+explanations. FINNIFTY and SENSEX were not implemented at that point.
+
+Stage 7C — FINNIFTY index group only — **complete locally on 2026-12-04.** The
+FINNIFTY boundary, monthly adapter, added SQLite tables, runner and explanations
+are in place. SENSEX remains unsupported and is rejected by the runner.
 
 ---
 
@@ -101,6 +105,7 @@ requested count. That is a reason to page by cursor, not a reason to distrust
 | 3 Dec 2026 | A thin NIFTY cluster is recorded as `NiftyThinEvidence` and never reaches proposal calculation. |
 | 3 Dec 2026 | NIFTY option chain and RSI are labelled fixtures until a market-data adapter exists. |
 | 4 Dec 2026 | BANKNIFTY monthly expiry is the last Tuesday, from `docs/ARCHITECTURE.md` 6.1 and the 1 Dec 2026 NSE bhavcopy. No weekly expiry rule is applied. |
+| 4 Dec 2026 | FINNIFTY uses the recorded last-Tuesday rule only where it agrees with the recorded exchange dates. The 25 Jan 2027 holiday-shifted date raises instead of guessing a general holiday rule. |
 
 ---
 
@@ -1307,6 +1312,166 @@ instruction. A real full-session run remains pending market hours. No Stage 8,
 
 ---
 
+## Stage 7C — FINNIFTY index group only
+
+**Status: complete locally on 2026-12-04.** Stage 7C adds FINNIFTY as the third
+index group. It reuses the Stage 7A and 7B design. The registry still has
+exactly 22 agents. SENSEX, Stage 8, 9 and 10 are not implemented. No broker,
+live order or LLM provider was added.
+
+### Exact fix and design
+
+`IndexEnricher` now accepts `finnifty` alongside `nifty` and `banknifty`.
+`FinniftyEnricher` is a convenience wrapper. NIFTY and BANKNIFTY wrappers keep
+their Stage 7A and 7B behavior. SENSEX still raises `EnrichmentError`.
+FINNIFTY reads only FINNIFTY stored constituents. There are 20 stored
+constituents with PermIDs and 4 stored routing rows. Metadata, dedupe, routing,
+weights and suppressions still come from Stage 4 stored data. `fetch_metadata`,
+`dedupe` and `route_story` run only for stories not already cached.
+
+`LsegNewsPollSource` accepts `finnifty` and emits only stories with an exact
+FINNIFTY `P:` route. A story with no exact FINNIFTY route is not labelled
+FINNIFTY. Real polls are recorded in `finnifty_news_smoke`, including no-story
+results.
+
+`src/app/indexes/finnifty.py` validates RIC `.NIFTYFIN`, chain `0#.NIFTYFIN`,
+lot 60 and `weekly = "none"`. The recorded monthly rule is last Tuesday, from
+`docs/ARCHITECTURE.md` 6.1. The same section records exchange dates 29 Dec,
+25 Jan and 23 Feb from the NSE bhavcopy of 1 December 2026. The 25 Jan 2027 date
+is a Monday, so it is a holiday-shifted expiry. No general holiday rule is
+recorded. The adapter uses the last-Tuesday rule only where it agrees with a
+recorded date and raises `FinniftyExpiryError` for 2027-01 instead of inventing
+one. For 2026-12-03 the expiry is `2026-12-29`. The chain is a labelled fixture.
+
+FINNIFTY context, explanation and news-smoke rows use new additive tables. No
+`index_name` column was added to NIFTY or BANKNIFTY tables. FINNIFTY has its own
+deterministic session id. Every FINNIFTY `TradeProposal`, including zero-lot
+`NONE`, stale-signal, RSI-veto and later rejections, gets an explanation with
+story ids, exact PermIDs, matched constituents, sentiment inputs, `event_code`,
+`driver_key`, labelled RSI, labelled chain, Risk, Decision, Main Index and
+Central reason codes, and UTC `created_at`.
+
+The runner accepts `nifty`, `banknifty` and `finnifty`. SENSEX exits with an
+invalid-choice error. The Stage 7B tests that once asserted FINNIFTY rejection
+were updated to assert SENSEX rejection and earlier-wrapper stability.
+
+### Synthetic session proof
+
+One complete synthetic session ran from 09:15 to 15:30 IST on 2026-12-03.
+Stored Stage 4 data supplied 4 routed FINNIFTY stories with zero metadata calls.
+No stored intraday FINNIFTY news exists, so 75 fill stories and 5 stale fill
+stories were generated with `synthetic_fill=true` in their headline, source
+code and stored inputs. They use exact stored constituent PermIDs and weights;
+they are not presented as real Reuters stories.
+
+```text
+agents  22
+index   finnifty
+session sess-finnifty-8121806d0fecd115
+ticks   1126 batches 16
+stored  routed 4 metadata_calls 0
+fills   75 labelled synthetic_fill
+stale   5 labelled synthetic_stale_fill
+context 5 rows
+proposals 16 explanations 16 missing 0
+executions 4 exit_recorded True
+```
+
+The four real stored drivers are all thin, so they produce no proposal. The
+zero-lot `NONE` proposal comes from the five labelled stale fills and is
+explained from stored inputs. Four dry-run execution reports were created before
+the four-trade cap was reached. No fill, position or P and L is claimed.
+
+### Verification, 2026-12-04 03:22 IST
+
+`python -m pytest -q --basetemp=.pytest-tmp`:
+
+```text
+224 passed, 6 warnings in 11.60s
+```
+
+`python -m ruff check .`:
+
+```text
+All checks passed!
+```
+
+All three self-test commands exited 0. Each produced 16 proposals and 16
+explanations with zero missing. NIFTY still used `sess-dfc81d78fae1e9af`,
+BANKNIFTY used `sess-banknifty-814d95e11bfeaa60`, and FINNIFTY used
+`sess-finnifty-8121806d0fecd115`.
+
+Replay commands ran twice per index and compared byte-identical:
+
+```text
+nifty     rows 246
+banknifty rows 215
+finnifty  rows 219
+```
+
+Replay tests make `LexiconClassifier.classify` raise, so no classifier, model
+or broker is called on that path.
+
+`python scripts/index_runner.py --index finnifty --explain 5157cddf8c82a0d75c75845455eccd51c9a61e5a58eef04db8247a3aca7ed8a4`
+exited 0. It returned the zero-lot `NONE` proposal with `event_code=M:3F`,
+chain expiry `2026-12-29`, lot 60, RSI labelled `fixture`, chain labelled
+`fixture`, `STALE_SIGNAL` from Risk and Decision, `NO_PROPOSAL` from Main Index,
+and `INDEX_REJECT` plus `INVALID_SIZE` from Central. A missing id exits non-zero.
+
+`python scripts/index_runner.py --index finnifty --news-smoke` performed one
+real LSEG poll and recorded:
+
+```text
+finnifty news_smoke no_story raw=0 routed=0
+```
+
+No story was fabricated to make the smoke test pass.
+
+CI: pending push.
+
+### Exact deviations from the Stage 7C prompt
+
+1. **The full-session proof is synthetic.** Stored 2026-12-03 FINNIFTY data has
+   only four routed stories, so the 09:15 to 15:30 session uses labelled
+   synthetic fills. A real full session during market hours is still pending.
+2. **The zero-lot proposal is synthetic and labelled.** The four real FINNIFTY
+   stories are thin and cannot produce a proposal. Five
+   `synthetic_stale_fill` rows prove the stale zero-lot explanation path.
+3. **The holiday-shifted January expiry is not generalised.** The recorded
+   25 Jan 2027 date differs from last Tuesday. The adapter raises for that
+   month. This is the required stop, not an invented holiday rule.
+4. **FINNIFTY uses separate SQLite tables.** NIFTY and BANKNIFTY tables and
+   replay row shapes are unchanged. No `index_name` column was added to them.
+5. **FINNIFTY gets its own session id.** This prevents cross-index evidence from
+   sharing a deterministic session id.
+6. **Self-test rows append across repeated runs.** The three runner self-tests
+   use deterministic session ids. Repeated self-tests can append further agent
+   output rows, so replay row counts grow between verification rounds. The
+   counts above are from this run. Two consecutive replays are byte-identical,
+   and no table shape changed. This limitation is recorded, not removed here.
+7. **No stored RSI series exists.** RSI is a labelled fixture. No
+   `stored_context` provider was built.
+8. **The chain is a labelled fixture.** Expiry and lot follow FINNIFTY config,
+   but the strike, premium and spread are not market quotes.
+
+### Known limitations
+
+1. Real FINNIFTY evidence is thin. Four stored stories cannot support a proposal.
+2. No broker, market-data or LLM adapter exists.
+3. Four dry-run execution reports are not fills. `filled_qty` remains zero.
+4. A real full-session run during market hours remains an observation item.
+5. The real FINNIFTY news-smoke poll returned no routed story. That is a
+   documented no-story result, not proof that FINNIFTY routing works live.
+6. SENSEX remains unsupported in this stage.
+
+### Exact next step
+
+Stage 7C is complete locally. SENSEX begins only on a new instruction. A real
+full-session run remains pending market hours. No Stage 8, 9 or 10 code was
+started.
+
+---
+
 ## Findings that change later stages
 
 | # | Finding | Consequence |
@@ -1335,6 +1500,7 @@ instruction. A real full-session run remains pending market hours. No Stage 8,
 | 22 | **A real 20-second LSEG poll can return no routed story.** Two verification polls returned raw=1 and raw=0 Reuters rows, neither routing to NIFTY. | `nifty_news_smoke` records `no_story` with UTC bounds. The smoke test proves the boundary ran, not that a story was invented. |
 | 23 | **A no-trade `TradeProposal` is still a stored contract.** Skipping its explanation makes `--explain` look broken and loses stale/RSI/Main Index/Central reasons. | Every NIFTY proposal is explained, including `NONE / lots=0`. Zero-lot proposals follow Main Index and Central for reason codes; no execution is produced. |
 | 24 | **A deterministic session id can be shared by different index runners.** NIFTY and BANKNIFTY self-tests used the same frozen clock and config hash, so their evidence mixed in one session. | Each later index group gets an explicit index-scoped session id. NIFTY keeps the Stage 7A id unchanged. |
+| 25 | **A recorded expiry can differ from the monthly rule.** FINNIFTY 25 Jan 2027 is a Monday, while the recorded rule is last Tuesday. No general holiday rule exists in the repo. | The FINNIFTY adapter uses last Tuesday only when it matches a recorded date and raises for the holiday-shifted month instead of guessing. |
 
 ---
 
@@ -1342,7 +1508,7 @@ instruction. A real full-session run remains pending market hours. No Stage 8,
 
 ### Immediate
 
-Stages 3, 4, 5 and 6 are complete. Stage 7A and Stage 7B are complete locally. Stage 5 CI is green on
+Stages 3, 4, 5 and 6 are complete. Stage 7A, 7B and 7C are complete locally. Stage 5 CI is green on
 `56f7f36084a9a675f9cda2a016f13abad2195947`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
 Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
@@ -1353,16 +1519,18 @@ The Stage 7A correction CI is green on `e2f61ae3a0c8b00f81314344a4e2da09c97e9ce2
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47202725241
 Stage 7B CI is green on `bd7909df4e38157ae091a34e0d422db63abac196`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47207855979
+Stage 7C CI is pending push.
 The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
 
-### Stage 7B, next
+### Stage 7C, next
 
-Stage 7B is complete locally. Index-aware enrichment, BANKNIFTY monthly config,
-separate context and explanation tables, the full synthetic session, replay,
-explain and news-smoke all have passing tests. A real full-session run remains
-pending market hours. FINNIFTY and SENSEX begin only on a new instruction.
+Stage 7C is complete locally. FINNIFTY enrichment, monthly config with the
+holiday-expiry guard, separate context and explanation tables, the full synthetic
+session, replay, explain and news-smoke all have passing tests. A real
+full-session run remains pending market hours. SENSEX begins only on a new
+instruction.
 
 ### Awaiting user decision, unchanged
 
@@ -1381,21 +1549,20 @@ pending market hours. FINNIFTY and SENSEX begin only on a new instruction.
 
 ## Last successful test
 
-**2026-12-04, 03:01 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 214
-passed, 6 warnings in 10.00s. `python -m ruff check .` passed. Both NIFTY and
-BANKNIFTY self-tests ran full 09:15 to 15:30 IST synthetic sessions with 16
-proposals and 16 explanations each. NIFTY replay was byte-identical at 236 rows
-and BANKNIFTY replay at 205 rows. BANKNIFTY `--explain` returned the zero-lot
-proposal with staged reason codes, and the missing id path exited non-zero. The
-previous local run was 204 passed after the Stage 7A correction.
+**2026-12-04, 03:22 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 224
+passed, 6 warnings in 11.60s. `python -m ruff check .` passed. NIFTY, BANKNIFTY
+and FINNIFTY self-tests each ran a full 09:15 to 15:30 IST synthetic session
+with 16 proposals and 16 explanations. Replays were byte-identical for all
+three indexes. FINNIFTY `--explain` returned the zero-lot proposal with staged
+reason codes, and the missing id path exited non-zero. The previous local run
+was 214 passed after Stage 7B.
 
 ---
 
 ## Exact next step
 
-**Stage 7B is complete locally. The next move is only on a new instruction.**
+**Stage 7C is complete locally. The next move is only on a new instruction.**
 Run a real full-session observation during market hours and record it before
-claiming a live NIFTY or BANKNIFTY session. If the next instruction is Stage 7C,
-apply the same exact-identifier enrichment to FINNIFTY without touching SENSEX.
-The ledger needs real broker fills before any outcome may be labelled live. No
-Stage 8, 9 or 10 code was started.
+claiming a live NIFTY, BANKNIFTY or FINNIFTY session. SENSEX remains fourth and
+is not implemented. The ledger needs real broker fills before any outcome may
+be labelled live. No Stage 8, 9 or 10 code was started.
