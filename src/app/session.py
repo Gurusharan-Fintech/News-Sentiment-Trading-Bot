@@ -21,6 +21,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Sequence
+from enum import Enum
 from typing import Any
 
 import structlog
@@ -34,6 +35,22 @@ class SessionError(RuntimeError):
 
 class SessionTimeout(SessionError):
     """A vendor call did not return inside the configured timeout."""
+
+
+class HealthStatus(str, Enum):
+    """The result of a health probe. A bare bool cannot tell these apart.
+
+    OK      the call returned data
+    SLOW    the call exceeded its timeout, but the session still reports Opened,
+            so the link is slow rather than dead. Never reconnect on this: a
+            reconnect at 09:15 costs more than the slowness did.
+    CLOSED  the call raised "Session is not opened", or the session state is not
+            Opened. The link is gone and a reconnect is the only way back.
+    """
+
+    OK = "ok"
+    SLOW = "slow"
+    CLOSED = "closed"
 
 
 def _ld() -> Any:
@@ -81,8 +98,12 @@ class LsegSession:
         call_timeout_s: float = 5.0,
         backoff: Sequence[int] = (2, 5, 10, 30, 60),
         max_attempts: int = 5,
+        health_timeout_s: float = 12.0,
+        slow_reprobe_delay_s: float = 0.5,
     ) -> None:
         self.call_timeout_s = call_timeout_s
+        self.health_timeout_s = health_timeout_s
+        self.slow_reprobe_delay_s = slow_reprobe_delay_s
         self.backoff = tuple(backoff)
         self.max_attempts = max_attempts
         self._opened = False
@@ -136,22 +157,67 @@ class LsegSession:
             return None
         return str(current) if current is not None else None
 
-    def health_check(self) -> tuple[bool, float]:
-        """One cheap call. Returns (healthy, latency_seconds). Never raises."""
+    def is_open(self) -> bool:
+        """True when the vendor reports the session as Opened."""
+        state = self._read_state()
+        return bool(state and "Opened" in state)
+
+    def health_check(self) -> tuple[HealthStatus, float]:
+        """Probe the link. Returns (status, latency_seconds). Never raises.
+
+        A slow call is probed once more before it is believed: one slow response
+        is not a dead link, and the first call after opening is the slow one.
+        """
+        status, latency = self._probe()
+        if status is HealthStatus.SLOW:
+            time.sleep(self.slow_reprobe_delay_s)
+            second_status, second_latency = self._probe()
+            latency += second_latency
+            if second_status is not HealthStatus.SLOW:
+                status = second_status
+            else:
+                log.warning("session.health_slow_confirmed", latency_s=round(latency, 2))
+        return status, latency
+
+    def _probe(self) -> tuple[HealthStatus, float]:
+        """One attempt. Separates "slow" from "gone" using the session state."""
         if not self._opened:
-            return False, 0.0
+            return HealthStatus.CLOSED, 0.0
+
         started = time.perf_counter()
         try:
             frame, _ = _call_with_timeout(
                 lambda: _ld().get_data(".NSEI", fields=["TR.PriceClose"]),
-                self.call_timeout_s,
+                self.health_timeout_s,
                 "health_check",
             )
-            healthy = frame is not None and not frame.empty
+        except SessionTimeout:
+            still_open = self.is_open()
+            log.warning(
+                "session.health_timeout",
+                timeout_s=self.health_timeout_s,
+                state="opened" if still_open else "not_opened",
+            )
+            return (HealthStatus.SLOW if still_open else HealthStatus.CLOSED), (
+                time.perf_counter() - started
+            )
         except Exception as exc:  # noqa: BLE001 - the contract is "never raise"
-            log.warning("session.health_check_failed", error=str(exc))
-            healthy = False
-        return healthy, time.perf_counter() - started
+            message = str(exc).lower()
+            gone = "not opened" in message or not self.is_open()
+            log.warning(
+                "session.health_error",
+                error=str(exc),
+                verdict="closed" if gone else "slow",
+            )
+            return (HealthStatus.CLOSED if gone else HealthStatus.SLOW), (
+                time.perf_counter() - started
+            )
+
+        elapsed = time.perf_counter() - started
+        if frame is None or frame.empty:
+            log.warning("session.health_empty", latency_s=round(elapsed, 2))
+            return HealthStatus.CLOSED, elapsed
+        return HealthStatus.OK, elapsed
 
     def reconnect(self) -> bool:
         """Close, wait, reopen, with the configured backoff. True on success."""

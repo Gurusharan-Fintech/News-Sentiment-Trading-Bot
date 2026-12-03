@@ -38,6 +38,7 @@ from .store import Database
 log = structlog.get_logger(__name__)
 
 TOP_DRIVERS = 5
+THIN_EVIDENCE_THRESHOLD = 5
 INDEX_ORDER = ("nifty", "banknifty", "finnifty", "sensex")
 
 
@@ -80,6 +81,7 @@ def build_report(
             item.direction * item.confidence * route.weight for item, route in routed
         )
         net = (contribution / weight_sum * 100) if weight_sum else 0.0
+        story_count = len({item.story.story_id for item, _ in routed})
 
         drivers = sorted(
             (
@@ -99,7 +101,11 @@ def build_report(
         indices.append(
             {
                 "name": index_name,
-                "stories": len({item.story.story_id for item, _ in routed}),
+                # `stories` is kept as the original field name; `story_count`
+                # is the explicit name used by the thin-evidence rule.
+                "stories": story_count,
+                "story_count": story_count,
+                "thin_evidence": story_count < THIN_EVIDENCE_THRESHOLD,
                 "weighted_net_sentiment": _round(net),
                 "routing": {
                     "entity": sum(1 for _, route in routed if route.reason == "entity"),
@@ -128,6 +134,7 @@ def build_report(
             "suppressed": counts["suppressed"],
             "scored": counts["scored"],
             "unresolved": counts["unresolved"],
+            "metadata_calls": counts.get("metadata_calls", 0),
         },
         "indices": indices,
         "warnings": sorted(warnings),
@@ -156,13 +163,20 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append(f"## {index['name']}")
         if not index["constituents_available"]:
             lines.append("No constituents available: nothing can be routed to this index.")
+            lines.append(f"story_count {index['story_count']}, thin evidence "
+                         f"{str(index['thin_evidence']).lower()}")
             lines.append("")
             continue
         lines.append(
-            f"{index['stories']} stories, weighted net sentiment "
+            f"story_count {index['story_count']}, weighted net sentiment "
             f"{index['weighted_net_sentiment']:+.2f}, "
             f"routing entity {index['routing']['entity']} / sector {index['routing']['sector']}"
         )
+        if index["thin_evidence"]:
+            lines.append(
+                f"Thin evidence (story_count < {THIN_EVIDENCE_THRESHOLD}): "
+                "the weighted net sentiment is not a signal."
+            )
         if index["top_drivers"]:
             lines.append("")
             lines.append("| entity | reason | dir | weight | headline |")
@@ -285,11 +299,18 @@ def run_premarket(
 
     codes: dict[str, set[str]] = {}
     unresolved = 0
+    metadata_calls = 0
+    cache_hits = 0
     for story in reuters:
         cached = db.get_story_meta(story.story_id)
         if cached is not None:
             codes[story.story_id] = set(cached[0])
+            cache_hits += 1
             continue
+        # Page overlaps were collapsed in fetch_window, before this loop and
+        # therefore before any call reaches the vendor. One call here is one
+        # unique Reuters story that had no cached metadata.
+        metadata_calls += 1
         try:
             subject_codes, permids = fetch_metadata(ld, story.story_id, limiter)
         except Exception as exc:  # noqa: BLE001 - one bad story is not a failed run
@@ -302,6 +323,14 @@ def run_premarket(
         db.save_story_meta(story.story_id, subject_codes, permids, now_utc())
         codes[story.story_id] = set(subject_codes)
 
+    log.info(
+        "premarket.metadata_calls",
+        calls=metadata_calls,
+        cache_hits=cache_hits,
+        reuters_stories=len(reuters),
+        raw_rows=coverage.rows + coverage.duplicate_rows,
+        duplicate_rows=coverage.duplicate_rows,
+    )
     resolvable = [story for story in reuters if story.story_id in codes]
     survivors, suppressions = dedupe(resolvable, codes)
     for suppression in suppressions:
@@ -341,6 +370,7 @@ def run_premarket(
             "suppressed": len(suppressions),
             "scored": len(scored),
             "unresolved": unresolved,
+            "metadata_calls": metadata_calls,
         },
         constituents=constituents,
         constituents_as_of=constituents_as_of,
@@ -351,7 +381,7 @@ def run_premarket(
     json_path, md_path = write_report(report, out_dir)
     db.finish_run(run_id, now_utc(), "ok")
     log.info(
-        "premarket.written",
+        "premarket.built",
         trade_date=trade_date.isoformat(),
         json=str(json_path),
         md=str(md_path),

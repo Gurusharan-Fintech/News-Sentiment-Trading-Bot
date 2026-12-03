@@ -102,7 +102,7 @@ def fetch_window(
             break
         frame = _utc_index(frame)
         frames.append(frame)
-        following = frame.index.max() + pd.Timedelta("1s")
+        following = frame.index.max() + pd.Timedelta(seconds=1)
         if following <= cursor:
             capped = True
             break

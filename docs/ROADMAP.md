@@ -166,6 +166,16 @@ records both what was believed and what is true.
 4. Duplicate suppression works: a BRIEF twin and a CJK translation do not count twice.
 5. Re-running the same date produces an identical report. Determinism is proven here, not later.
 
+**Status: complete, 2026-12-03.** The first closure was withdrawn because the
+09:00 timer had never been exercised and the health probe produced false
+failures. Both were fixed and proven in the close-out: `--report-at HH:MM`
+demonstrated the scheduled, single-fire, session-date and late-start cases from
+real runner logs; health is typed as OK/SLOW/CLOSED, with SLOW never
+reconnecting; each index reports `story_count` and `thin_evidence`; page overlaps
+are collapsed before any metadata call. Two replays of 2026-12-03 are
+byte-identical. The live 09:00 firing on 2026-12-04 is a final confirmation, not
+a blocker.
+
 **Risks.** Sentiment quality. Do not tune it in this stage. The gate is about plumbing and determinism, not accuracy.
 
 ---

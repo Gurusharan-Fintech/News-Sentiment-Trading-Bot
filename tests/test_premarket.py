@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 
+from app.config import load_config
 from app.news.ingest import Coverage, Story
 from app.news.routing import Constituent, Route
-from app.premarket import ScoredStory, build_report, render_markdown, write_report
+from app.premarket import ScoredStory, build_report, render_markdown, run_premarket, write_report
+from app.store import Database
 
 TRADE_DATE = date(2026, 12, 2)
 START = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
@@ -115,3 +119,77 @@ def test_markdown_and_json_describe_the_same_report() -> None:
     assert "Pre-market report, 2026-12-02" in markdown
     assert "HDFC Bank beats estimates" in markdown
     assert "No constituents available" in markdown
+
+
+def test_thin_evidence_is_flagged_per_index() -> None:
+    report = _build()
+    nifty = next(item for item in report["indices"] if item["name"] == "nifty")
+    banknifty = next(item for item in report["indices"] if item["name"] == "banknifty")
+
+    assert nifty["story_count"] == 2
+    assert nifty["thin_evidence"] is True
+    assert banknifty["story_count"] == 0
+    assert banknifty["thin_evidence"] is True
+    assert "thin evidence" in render_markdown(report)
+
+
+def test_overlap_collapse_costs_no_metadata_calls(tmp_path: Path, monkeypatch) -> None:
+    """Four raw rows, one duplicate, three stories, three vendor calls."""
+
+    def frame(rows: list[tuple[str, str, datetime]]) -> pd.DataFrame:
+        index = pd.DatetimeIndex([row[2] for row in rows])
+        return pd.DataFrame(
+            {
+                "headline": [row[0] for row in rows],
+                "storyId": [row[1] for row in rows],
+                "sourceCode": ["NS:RTRS"] * len(rows),
+            },
+            index=index,
+        )
+
+    pages = [
+        frame([("A", "S1", START + timedelta(minutes=10)),
+               ("B", "S2", START + timedelta(minutes=20))]),
+        frame([("B", "S2", START + timedelta(minutes=20)),
+               ("C", "S3", START + timedelta(minutes=30))]),
+        pd.DataFrame(),
+    ]
+
+    class FakeNews:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def get_headlines(self, **kwargs: object) -> pd.DataFrame:
+            self.calls += 1
+            return pages.pop(0)
+
+    calls: list[str] = []
+
+    def fake_metadata(ld: object, story_id: str, limiter: object) -> tuple[list[str], list[str]]:
+        calls.append(story_id)
+        return ["M:1"], []
+
+    monkeypatch.setattr("app.premarket.fetch_metadata", fake_metadata)
+
+    db = Database(tmp_path / "db.sqlite").connect()
+    db.apply_schema()
+    as_of = TRADE_DATE.isoformat()
+    db.replace_constituents(
+        "nifty", [("TEST.NS", "Test Co", 100.0, None)], as_of, "test"
+    )
+    try:
+        ld = SimpleNamespace(news=FakeNews())
+        report = run_premarket(
+            trade_date=TRADE_DATE,
+            config=load_config("paper"),
+            ld=ld,
+            db=db,
+            out_dir=tmp_path / "reports",
+        )
+    finally:
+        db.close()
+
+    assert report["counts"]["seen"] == 3
+    assert report["counts"]["metadata_calls"] == 3
+    assert calls == ["S1", "S2", "S3"]
+    assert any("1 overlapping rows" in warning for warning in report["warnings"])

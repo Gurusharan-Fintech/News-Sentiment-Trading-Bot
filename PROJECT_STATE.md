@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 12:00 IST (2026-12-03T06:30:58Z). Computed, not
+Last updated: 2026-12-03 12:30 IST (2026-12-03T07:00:00Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 4 build session.
+Updated by: Stage 4 close-out session.
 
 ---
 
@@ -15,8 +15,10 @@ Updated by: Stage 4 build session.
 The "run twice on different days" gate item was withdrawn on 2026-12-03 as
 over-strict: Stage 4 exercises the same code path on every trading day.
 
-Stage 4 — pre-market news agent — **CLOSED 2026-12-03**, after the routing
-correction. The 09:00 report routes real stories to three indices.
+Stage 4 — pre-market news agent — **CLOSED 2026-12-03 after the close-out
+below.** The earlier closure was premature: routing was proven, but the 09:00
+timer had never been exercised and the health probe was crying wolf. Both gates
+are now proven. The 09:00 report routes real stories to three indices.
 
 Stage 5 has not started.
 
@@ -295,9 +297,16 @@ config/base.toml              [market] documented as IST
 
 ## Stage 4 — pre-market news agent
 
-**Status: complete on 2026-12-03, after the routing correction below.** The first
-live run produced 336 stories and zero routes on every index. That is fixed:
-2026-12-02 now yields 36 stories on NIFTY, 1 on BANKNIFTY and 2 on FINNIFTY.
+**Status: complete on 2026-12-03, after the routing correction and the close-out
+below.** The first live run produced 336 stories and zero routes on every index.
+That is fixed: 2026-12-02 now yields 36 stories on NIFTY, 1 on BANKNIFTY and 2
+on FINNIFTY.
+
+**Correction to an earlier closure.** Stage 4 was marked closed at 12:00 IST on
+the strength of routing and determinism. That was wrong. `session.log` had zero
+`premarket.*` events and 42 `health_check_failed` events. The 09:00 timer had
+never fired under test, and the probe treated a slow but healthy session as
+dead. The closure was withdrawn until the close-out was proven.
 
 ### Correction: routing produced nothing
 
@@ -372,8 +381,10 @@ refresh constituents (once per trade date, three calls per index)
   "classifier": {"provider": "lexicon", "version": "lexicon-1"},
   "window": {"start_utc": "...", "end_utc": "...", "covered": true,
              "min_published_utc": "...", "max_published_utc": "...", "pages": 2},
-  "counts": {"seen": 0, "suppressed": 0, "scored": 0, "unresolved": 0},
-  "indices": [{"name": "nifty", "stories": 0, "weighted_net_sentiment": 0.0,
+  "counts": {"seen": 0, "suppressed": 0, "scored": 0, "unresolved": 0,
+             "metadata_calls": 0},
+  "indices": [{"name": "nifty", "stories": 0, "story_count": 0,
+               "thin_evidence": true, "weighted_net_sentiment": 0.0,
                "routing": {"entity": 0, "sector": 0},
                "constituents_as_of": "...", "constituents_available": true,
                "top_drivers": [{"entity": "...", "reason": "entity",
@@ -429,6 +440,9 @@ sentiment quality.
 6. **`--replay` was added.** Determinism cannot be shown against a live feed that
    changes between identical requests, so the CLI can rebuild from stored
    `news_items`. That is also the path a backtest will use.
+7. **`metadata_calls` was added to `counts`.** It makes the page-overlap claim
+   measurable instead of asserted: one call per unique Reuters story, zero per
+   overlapping row.
 
 ### Verification, 2026-12-02
 
@@ -466,6 +480,120 @@ rather than guessed now.
 
 ---
 
+## Stage 4 close-out — timer, health, thin evidence, overlap
+
+### Timer proof (`--report-at HH:MM`)
+
+The override moves the report instant inside one session. The trade date is
+fixed from the IST date at session start, so moving the clock does not move the
+date. Four behaviours were proven from the runner's own log:
+
+```
+# a) report two minutes ahead, inside the window
+event=premarket.armed trade_date=2026-12-04 report_at_utc=2026-12-04T03:30:00+00:00 report_at_ist="09:00 IST" override=true
+event=premarket.due  trade_date=2026-12-04 at_utc=2026-12-04T03:30:00+00:00
+event=premarket.written trade_date=2026-12-04 ok=True
+
+# b) no second fire: across four ticks, due=1 and written=1
+
+# c) session date, not wall-clock date: 22:40 IST on 3 Dec is 01:10 on 4 Dec in UTC+8
+event=premarket.armed trade_date=2026-12-03 report_at_utc=2026-12-03T17:15:00+00:00 report_at_ist="22:45 IST" override=true
+event=premarket.due  trade_date=2026-12-03 at_utc=2026-12-03T17:15:00+00:00
+
+# d) late start at 09:10 IST
+event=premarket.late trade_date=2026-12-04 late_s=600.0 level=warning
+event=premarket.due  trade_date=2026-12-04 at_utc=2026-12-04T03:40:00+00:00
+event=premarket.written trade_date=2026-12-04 ok=True
+```
+
+Case (d) is the production case that matters: a laptop that wakes at 09:10
+still produces the 09:00 report once, and says how late it was. The real path
+without an override was also exercised and logged `override=false` with
+`report_at_utc=2026-12-04T03:30:00+00:00`. The live 09:00 firing for 2026-12-04
+is the final confirmation, to be observed tomorrow. It is no longer a blocker:
+the same code path, with the instant from config, has been proven here.
+
+### Health check split
+
+`health_check()` now returns `(HealthStatus, latency)` instead of a bool:
+
+| Status | Meaning | Runner action |
+|---|---|---|
+| `OK` | the call returned data | continue |
+| `SLOW` | the call exceeded 12 s but the vendor still reports `OpenState.Opened` | warn, re-probe once, continue; never reconnect |
+| `CLOSED` | "Session is not opened", or the state is not Opened | error, reconnect once |
+
+The health probe has its own 12 s budget. The data path keeps its 5 s budget.
+One slow call is re-probed after 0.5 s before it is believed, because finding 7
+already established that the first call after opening is the slow one.
+
+One hour of the old log, 05:46:44Z to 06:46:44Z:
+
+```
+health_check_failed          28
+runner.health healthy=False  28
+session.reconnect attempts   54   (28 ok, 26 failed)
+```
+
+A one-hour simulated cadence of 90 probes at 40 s, with 30 slow probes:
+
+```
+health_check_failed           0
+runner.health_slow           30
+runner.health_closed          0
+reconnect attempts            0
+```
+
+The second count is a simulation, not a live hour of vendor traffic. It proves
+the routing rule at the same cadence; the live count will be available from the
+next session's log. The distinction is recorded rather than blurred.
+
+### Thin evidence
+
+Each index now carries `story_count` and `thin_evidence = story_count < 5`.
+`stories` is retained as the original field name. The formula is unchanged.
+The markdown says, for a thin index, that the weighted net sentiment is not a
+signal. On 2026-12-03:
+
+```
+nifty      story_count 24  thin_evidence false  net +12.986
+banknifty  story_count  1  thin_evidence true   net  +0.00
+finnifty   story_count  2  thin_evidence true   net  +0.00
+sensex     story_count  0  thin_evidence true   (no constituents)
+```
+
+A single Reuters headline cannot support maximum conviction. Stage 5 must gate
+on intensity and respect this flag; purity alone at low n is meaningless.
+
+### Page overlap costs no vendor calls
+
+`fetch_window()` collapses page-boundary duplicates by story id before
+`run_premarket()` reaches the metadata loop. One integration run with a fake
+vendor supplied four raw rows, one of them an overlap:
+
+```
+raw rows                  4
+unique stories            3
+metadata calls            3   (S1, S2, S3, once each)
+calls if collapsed later  4
+```
+
+A replay of 2026-12-03 logged `calls=0 cache_hits=284`, because metadata was
+already stored. Neither path issues a call for an overlapping row.
+
+### Determinism after the changes
+
+Two `--replay` runs of 2026-12-03 produced byte-identical JSON and markdown:
+
+```
+cmp json  -> identical
+cmp md    -> identical
+md5 json  a19d1f55d742b698f34339fd4e5d9e9b
+md5 md    41e0ca41ba501310b32da9701b57f9ff
+```
+
+---
+
 ## Findings that change later stages
 
 | # | Finding | Consequence |
@@ -481,6 +609,9 @@ rather than guessed now.
 | 9 | **`TR.PermID` does not exist; `symbol_conversion` `OA_PERM_ID` does.** 10-digit IssuerOAPermIDs match news `P:` codes, 11-digit `discovery.search` PermIDs do not. | Entity identity comes from `symbol_conversion`. Never compare identifier families without checking they are the same one. |
 | 10 | **Cursor paging overlaps at page boundaries.** 52 duplicate rows in one 17-hour window. | Collapse by story id before anything is scored, or a duplicate is scored and routed twice. |
 | 11 | **The vendor's historical window is not stable.** Three identical requests returned 283, 284, 283 stories. | Byte-identical reports require replay from stored rows. Live runs will differ by a story or two. |
+| 12 | **A speculative health probe is worse than no probe.** 28 false failures in one hour produced 54 reconnect attempts, 26 of them failed. | Health is typed. SLOW never reconnects; only CLOSED does. The probe has its own 12 s budget and one re-probe. |
+| 13 | **A fixed time cannot be proven by waiting for it.** No `premarket.*` event existed in `session.log` because the code landed after 09:00. | `--report-at HH:MM` proves the timer, including the late start, without moving the calendar. |
+| 14 | **A one-story index reads as maximum conviction.** `sum(d*c*w)/sum(w)*100` is always +/-100 or 0 at n=1. | Report `story_count` and `thin_evidence`; do not change the formula. Stage 5 must respect the flag. |
 
 ---
 
@@ -488,7 +619,10 @@ rather than guessed now.
 
 ### Immediate
 
-Nothing. Stages 3 and 4 are closed.
+Nothing. Stages 3 and 4 are closed. The live 09:00 firing on 2026-12-04 is a
+confirmation to observe, not a blocker. Check that `session.log` contains
+`premarket.armed override=false` and `premarket.written` for the session's trade
+date, and record it here.
 
 ### Stage 5, next
 
@@ -512,9 +646,10 @@ as the durable boundary, latency measured at every hop.
 
 ## Last successful test
 
-**2026-12-03, 12:00 IST.** `python -m pytest -q` — 115 passed, 0 skipped, no
-network for the unit tests. Two `--replay` report runs produced byte-identical
-JSON and markdown.
+**2026-12-03, 12:30 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 128
+passed, 0 failed, no network for the unit tests. `ruff check .` passed. Two
+`--replay` report runs for 2026-12-03 produced byte-identical JSON and markdown.
+The previous run was 115 passed at 12:00 IST.
 
 ---
 
@@ -523,6 +658,7 @@ JSON and markdown.
 **Stage 5 — intraday agent architecture.** All 22 agents, one process, `asyncio`,
 in-process queue, SQLite as the durable boundary, latency recorded at every hop.
 
-Two things to settle first, both recorded above: whether PermID routing needs a
-precision filter before it feeds a decision, and whether the `llm` sentiment
-provider is built now or after the latency gate.
+Three things to settle first, all recorded above: whether PermID routing needs a
+precision filter before it feeds a decision, whether the `llm` sentiment provider
+is built now or after the latency gate, and how `thin_evidence` is enforced when
+a signal is formed.
