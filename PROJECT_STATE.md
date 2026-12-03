@@ -2,7 +2,7 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 14:59 IST (2026-12-03T09:29:47Z). Computed, not
+Last updated: 2026-12-03 15:02 IST (2026-12-03T09:32:05Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 5 intraday architecture session.
@@ -718,8 +718,9 @@ entries and still records an exit path. Latency records cover sentiment,
 cluster, risk, decision, calculation, index, central, execution and every bus
 hand-off, all with UTC timestamps.
 
-CI: pending the first push of this work. The run URL will be recorded here
-after the push completes.
+CI: green on commit `56f7f36084a9a675f9cda2a016f13abad2195947`.
+Run: https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
+A documentation-only follow-up commit records this URL.
 
 ### Exact deviations from the Stage 5 prompt
 
@@ -803,9 +804,11 @@ build the performance ledger. Nothing from Stage 6 has been started.
 
 ### Immediate
 
-Stages 3, 4 and 5 are complete locally. Stage 5 CI is pending the first push
-and will be recorded in the Stage 5 section. The live 09:00 firing on
-2026-12-04 is a confirmation to observe, not a blocker. Check that
+Stages 3, 4 and 5 are complete. Stage 5 CI is green on
+`56f7f36084a9a675f9cda2a016f13abad2195947`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
+The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
+blocker. Check that
 `session.log` contains `premarket.armed override=false` and `premarket.written`
 for the session's trade date, and record it here.
 
