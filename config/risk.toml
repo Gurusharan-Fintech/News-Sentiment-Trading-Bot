@@ -1,0 +1,40 @@
+# Risk book. Every limit here is enforced in code before an order is sent.
+# A limit that exists only in this file does not exist (README 6.1).
+#
+# Capital is five lakh rupees. At that size only NIFTY weekly fits inside the
+# premium cap, which is why the other three indices are shadow (rules.md 5).
+
+[limits]
+capital_inr = 500000
+risk_per_trade_pct = 0.75
+max_premium_per_trade_pct = 2.0
+max_concurrent_positions = 2
+max_positions_per_cluster = 1
+max_trades_per_day = 4
+daily_loss_halt_pct = 1.5
+consecutive_loss_halt = 3
+consecutive_reject_halt = 2
+
+[stops]
+# Stop on the underlying, premium backstop behind it. A premium-only stop
+# confuses delta, theta and vega (README 6.3).
+premium_stop_pct = 35.0
+premium_backstop_pct = 40.0
+target_pct = 70.0
+partial_target_pct = 40.0
+time_stop_min = 90
+
+[feed]
+# A feed older than stale_block_s blocks new entries. Older than
+# stale_flatten_s flattens what is open.
+stale_block_s = 3
+stale_flatten_s = 30
+
+[vix]
+# Four regimes, four size multipliers, in band order: below band_1, band_1 to
+# band_2, band_2 to band_3, above band_3. A multiplier of 0.0 means no trade.
+# India VIX is not available in LSEG (rules.md 4), so it comes from the broker.
+band_1 = 13
+band_2 = 17
+band_3 = 22
+size_multiplier = [0.75, 1.0, 0.5, 0.0]

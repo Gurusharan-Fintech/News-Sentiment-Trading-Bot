@@ -1,0 +1,9 @@
+# Paper environment. The default, and the only environment Stage 2 can load
+# without an approval recorded in writing.
+#
+# Broker is the Dhan sandbox: https://sandbox.dhan.co/v2, separate token,
+# simulated fills (rules.md 5).
+
+[app]
+environment = "paper"
+broker = "dhan_sandbox"

@@ -1,0 +1,9 @@
+# Live environment.
+#
+# rules.md 1.9: live requires the user's explicit written approval. This file
+# existing is not approval, and loading it is not approval. Nothing in Stage 2
+# opens a live session or sends a live order.
+
+[app]
+environment = "live"
+broker = "dhan"

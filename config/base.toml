@@ -1,0 +1,28 @@
+# Base configuration, shared by every environment.
+#
+# Values here are the ones verified in rules.md. An environment file
+# (paper.toml, live.toml) is merged over this one and wins on conflict.
+
+[app]
+name = "lseg-news-trader"
+timezone = "Asia/Kolkata"
+environment = "paper"
+
+[news]
+# 20 s is the floor: LSEG has no push feed, only get_headlines (rules.md 4).
+poll_interval_s = 20
+max_signal_age_s = 120
+max_quote_drift_pct = 0.3
+# G:5B is India-weighted, not India-only. G:IN does not exist (rules.md 3.4).
+query_base = "(G:5B) AND source:RTRS"
+
+[session]
+health_check_interval_s = 30
+call_timeout_s = 5
+reconnect_backoff_s = [2, 5, 10, 30, 60]
+
+[market]
+open_time = "09:15"
+last_entry_time = "14:15"
+square_off_time = "15:12"
+close_time = "15:30"

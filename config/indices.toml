@@ -1,0 +1,47 @@
+# Index contracts.
+#
+# Lot sizes from the NSE bhavcopy of 2026-12-01. Re-read from the broker
+# instrument master at runtime; the values below are the reference set, not the
+# source of truth (rules.md 5, README 7.1).
+#
+# weekly = "none" means monthly-only expiry. BANKNIFTY and FINNIFTY are monthly
+# only, so any code path that assumes a weekly contract on them is a defect.
+#
+# tradable = false means the group may run and log proposals but may not send an
+# order. shadow = true means decisions are recorded without a proposal at all.
+# An index is never both.
+
+[indices.nifty]
+ric = ".NSEI"
+chain = "0#.NSEI"
+lot_size = 65
+weekly = "Tuesday"
+tradable = true
+shadow = false
+
+[indices.banknifty]
+ric = ".NSEBANK"
+chain = "0#.NSEBANK"
+lot_size = 30
+weekly = "none"
+tradable = false
+shadow = true
+
+[indices.finnifty]
+ric = ".NIFTYFIN"
+chain = "0#.NIFTYFIN"
+lot_size = 60
+weekly = "none"
+tradable = false
+shadow = true
+
+[indices.sensex]
+ric = ".BSESN"
+chain = "0#.BSESN"
+lot_size = 20
+weekly = "Thursday"
+tradable = false
+shadow = true
+# 0#.BSESN returns NotEntitled PE(9223) on this account (rules.md 3.8), so the
+# SENSEX group runs on a static constituent list in a later stage.
+constituents_available = false
