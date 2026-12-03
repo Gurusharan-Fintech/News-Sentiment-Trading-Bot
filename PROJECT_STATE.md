@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 12:30 IST (2026-12-03T07:00:00Z). Computed, not
+Last updated: 2026-12-03 14:59 IST (2026-12-03T09:29:47Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 4 close-out session.
+Updated by: Stage 5 intraday architecture session.
 
 ---
 
@@ -20,7 +20,12 @@ below.** The earlier closure was premature: routing was proven, but the 09:00
 timer had never been exercised and the health probe was crying wolf. Both gates
 are now proven. The 09:00 report routes real stories to three indices.
 
-Stage 5 has not started.
+Stage 5 — intraday agent architecture — **COMPLETE locally on 2026-12-03.**
+The dry-run skeleton has one process, `asyncio`, one in-process event bus,
+SQLite as the durable boundary, 22 addressable agents, latency at every hop and
+cache-only replay. NIFTY, BANKNIFTY and FINNIFTY are active on the decision
+path. SENSEX is shadow. No broker call, live order or LLM provider exists. CI
+status is recorded below.
 
 ---
 
@@ -68,6 +73,9 @@ requested count. That is a reason to page by cursor, not a reason to distrust
 | 3 Dec 2026 | Sizing basis 15,00,000, representing intended live capital, not sandbox balance. |
 | 3 Dec 2026 | Forward-test status: NIFTY, BANKNIFTY, FINNIFTY active. SENSEX shadow until its static constituent list is verified. |
 | 3 Dec 2026 | All internal time is UTC. Market times are IST constants converted at load. Local time is never read. |
+| 3 Dec 2026 | Stage 5 sentiment uses the deterministic cached lexicon. No LLM provider is built in this stage. |
+| 3 Dec 2026 | Stage 5 Central is a clearance gate only. Collapse and the performance ledger remain Stage 6. |
+| 3 Dec 2026 | Stage 5 replay reads stored outputs by content key. It never calls a classifier, model or broker. |
 
 ---
 
@@ -594,6 +602,179 @@ md5 md    41e0ca41ba501310b32da9701b57f9ff
 
 ---
 
+## Stage 5 — intraday agent architecture
+
+**Status: complete locally on 2026-12-03.** This is the structure and authority
+skeleton only. It does not authorise a forward test, a live order, an LLM
+provider or a broker call. No Stage 6, 7, 8, 9 or 10 work was started.
+
+### What was built
+
+One Python process. `asyncio` owns the flow, `src/app/eventbus.py` carries
+in-process events, and SQLite is the durable boundary for agent outputs,
+latency, execution reports and recovery state. Every hop writes a UTC
+`created_at`. No local clock read and no hand-converted timezone is present in
+the Stage 5 modules.
+
+`build_registry(config)` instantiates exactly 22 addressable agents. NIFTY,
+BANKNIFTY and FINNIFTY are active on the dry-run decision path. SENSEX is
+shadow and rejects with `SHADOW_INDEX`. The eight contracts from
+`docs/AGENT-ARCHITECTURE.md` are implemented as typed dataclasses:
+`StorySentiment`, `ClusterSignal`, `RiskAssessment`, `OpportunityDecision`,
+`TradeProposal`, `IndexDecision`, `PortfolioClearance` and `ExecutionReport`.
+
+Authority rules are enforced in code. Only `SentimentAgent` calls
+`Classifier.classify`, through the existing deterministic `lexicon-1`.
+Risk Analysis runs eight boolean checks, returns `pass|flag|block`, applies
+reason codes and permits only a down-only size multiplier. Decision uses
+thresholds plus the RSI veto only. VWAP and ATR are passed as context but are
+not gates. Risk, Main Index and Central can reduce size, never increase it.
+Central is the clearance gate only, with `collapse_with=()`. Place Trade is a
+dry-run adapter that writes idempotent `client_order_id` values and
+`ExecutionReport` rows with `broker_order_id=NONE`, `filled_qty=0` and
+`state=dry_run`. Exits are recorded as `EXIT_BYPASS_APPROVAL`, with no order.
+
+Each agent output is cached by
+`sha256(prompt_version + model_id + canonical_json(inputs))`. `created_at`
+is stripped from inputs before hashing, because it is evidence rather than
+content. Replay reads stored outputs by key and raises `CacheMiss` or
+`ReplayMismatch` instead of guessing.
+
+### Verification, 2026-12-03 14:59 IST
+
+`python -m pytest -q --basetemp=.pytest-tmp`:
+
+```
+........................................................................ [ 38%]
+........................................................................ [ 77%]
+.........................................                                [100%]
+185 passed, 6 warnings in 13.93s
+```
+
+The six warnings are the pre-existing NumPy `Timedelta` deprecation in the
+news ingest tests. No Stage 5 test failed.
+
+`python -m ruff check .`:
+
+```
+All checks passed!
+```
+
+`python scripts/intraday_runner.py --self-test --index nifty`:
+
+```
+agents  22
+  banknifty.decision
+  banknifty.main_index
+  banknifty.position_calculation
+  banknifty.risk_analysis
+  banknifty.sentiment
+  central.central_main
+  finnifty.decision
+  finnifty.main_index
+  finnifty.position_calculation
+  finnifty.risk_analysis
+  finnifty.sentiment
+  nifty.decision
+  nifty.main_index
+  nifty.position_calculation
+  nifty.risk_analysis
+  nifty.sentiment
+  place_trade.place_trade
+  sensex.decision
+  sensex.main_index
+  sensex.position_calculation
+  sensex.risk_analysis
+  sensex.sentiment
+session sess-4267f74a9c939285
+index   nifty
+stories 5
+proposal NIFTY-CE-24000 CE strike=24000.0 lots=1 premium_outlay=7800.0
+index_decision verdict=approve final_size=1 reasons=-
+latency 24 records
+```
+
+`python scripts/intraday_runner.py --replay --session sess-4267f74a9c939285`,
+run twice and compared:
+
+```
+cmp identical
+session sess-4267f74a9c939285
+rows    12
+```
+
+The 12 rows are `StorySentiment` x5, `ClusterSignal`, `RiskAssessment`,
+`OpportunityDecision`, `TradeProposal`, `IndexDecision`, `PortfolioClearance`
+and `ExecutionReport`. The second replay was run with classifier access
+forbidden in the equivalent unit test, so the path is demonstrably cache-only.
+
+The stale-signal test uses a frozen clock and a story 300 seconds old against
+`max_signal_age_s=120`. It produces `STALE_SIGNAL` in both `RiskAssessment`
+and the Decision `gates_failed`, zero lots and an `IndexDecision` reject. The
+recovery test leaves an open session with one open execution report in SQLite,
+starts a new session, enters `RECOVERY`, blocks `activate()`, then allows
+entries only after `mark_flat()`. An unhandled exception test halts new
+entries and still records an exit path. Latency records cover sentiment,
+cluster, risk, decision, calculation, index, central, execution and every bus
+hand-off, all with UTC timestamps.
+
+CI: pending the first push of this work. The run URL will be recorded here
+after the push completes.
+
+### Exact deviations from the Stage 5 prompt
+
+1. **The live LSEG boundary is typed, not fully routed.** `LsegNewsPollSource`
+   polls `(G:5B) AND source:RTRS` on the configured 20 second interval and
+   reports uncovered windows, but it emits each story with empty metadata and
+   an `index` of `nifty`. Enrichment and routing to the three active groups
+   reuse Stage 4 data and are not wired into this boundary yet. The self-test
+   injects synthetic stories with full metadata, codes and PermIDs.
+2. **Replay validates and returns stored outputs, it does not recompute them.**
+   Each stored `inputs_json` is rehashed and checked against its `cache_key`,
+   then the stored `output_json` is returned byte for byte. This satisfies the
+   cache-only rule. It does not prove that a different classifier version
+   would produce the same values on a fresh run.
+3. **Cached outputs keep their original `created_at`.** Replay is byte
+   identical, so its timestamps are the first creation instants, not replay
+   time. `created_at` is stripped only from the input hash.
+4. **The kill and restart path is proven from SQLite state, not by killing a
+   long-lived daemon.** Stage 5 has no long-running daemon loop. The test
+   leaves an open session row and an open position in SQLite, then starts a
+   replacement session and calls `recover()`. This proves reconciliation and
+   the flat gate on the durable boundary. It does not exercise an OS process
+   signal.
+5. **No real chain or broker data is used.** `default_chain()` is a fixed
+   fixture per index. This is required for this stage and means the proposal
+   is not a tradeable quote.
+6. **One pre-existing documentation note is included unchanged.** The LSEG
+   expired-options article note in finding 15 and `docs/MARKET-DATA.md` 3.5 was
+   already in the working tree when Stage 5 began. It records that the article
+   covers US monthly OPRA reconstruction, not Indian index options. It changes
+   no Stage 5 code or gate.
+
+### Known limitations
+
+1. `lexicon-1` cannot read negation or context. It is deterministic, not good.
+2. The chain fixture has two strikes and one expiry. No smile, skew, greeks
+   feed, lot-size rule or live premium is modelled.
+3. `flat` is an explicit state. There is no position reconciliation API and
+   no broker adapter to infer it from.
+4. Central clearance does not collapse correlation and does not keep a
+   performance ledger. Those are Stage 6.
+5. Exit handling records a path. It places no exit order and updates no
+   position.
+6. Replay depends on stored agent outputs. It cannot reconstruct a decision
+   if its cache row is missing or its cache key does not match the inputs.
+7. No live LSEG call, Dhan call, MegaBull call, LLM call or network order was
+   made in this stage's verification.
+
+### Exact next step
+
+Stage 6 begins only on a new instruction: collapse correlated proposals and
+build the performance ledger. Nothing from Stage 6 has been started.
+
+---
+
 ## Findings that change later stages
 
 | # | Finding | Consequence |
@@ -612,6 +793,9 @@ md5 md    41e0ca41ba501310b32da9701b57f9ff
 | 12 | **A speculative health probe is worse than no probe.** 28 false failures in one hour produced 54 reconnect attempts, 26 of them failed. | Health is typed. SLOW never reconnects; only CLOSED does. The probe has its own 12 s budget and one re-probe. |
 | 13 | **A fixed time cannot be proven by waiting for it.** No `premarket.*` event existed in `session.log` because the code landed after 09:00. | `--report-at HH:MM` proves the timer, including the late start, without moving the calendar. |
 | 14 | **A one-story index reads as maximum conviction.** `sum(d*c*w)/sum(w)*100` is always +/-100 or 0 at n=1. | Report `story_count` and `thin_evidence`; do not change the formula. Stage 5 must respect the flag. |
+| 15 | **The LSEG expired-options article is not a data route for this project.** It reconstructs OPRA US monthly third-Friday RICs and validates them with daily `get_historical_price_summaries` calls. It does not cover Indian weekly/monthly index options, and the notebook's datasets are processed US strategy spreadsheets. | No change to Stage 5 or Stage 8. LSEG stays news and prices; NSE bhavcopy stays daily options; intraday history is cached forward. Full note in `docs/MARKET-DATA.md` 3.5. |
+| 16 | **`created_at` is evidence, not cache content.** Including it in `canonical_json(inputs)` makes every downstream hop a cache miss because each contract carries a new UTC instant. | Stage 5 strips `created_at` recursively before hashing. Replay keys stay stable. |
+| 17 | **A dry-run execution report cannot prove flatness.** `filled_qty=0` and `broker_order_id=NONE` are deliberately not positions. | Recovery uses the open-session rows and an explicit `mark_flat()` gate. A real broker adapter must add position reconciliation later. |
 
 ---
 
@@ -619,15 +803,17 @@ md5 md    41e0ca41ba501310b32da9701b57f9ff
 
 ### Immediate
 
-Nothing. Stages 3 and 4 are closed. The live 09:00 firing on 2026-12-04 is a
-confirmation to observe, not a blocker. Check that `session.log` contains
-`premarket.armed override=false` and `premarket.written` for the session's trade
-date, and record it here.
+Stages 3, 4 and 5 are complete locally. Stage 5 CI is pending the first push
+and will be recorded in the Stage 5 section. The live 09:00 firing on
+2026-12-04 is a confirmation to observe, not a blocker. Check that
+`session.log` contains `premarket.armed override=false` and `premarket.written`
+for the session's trade date, and record it here.
 
 ### Stage 5, next
 
-The 22-agent intraday structure. One process, `asyncio`, in-process queue, SQLite
-as the durable boundary, latency measured at every hop.
+Stage 5 is complete. The 22-agent skeleton runs in one process with
+`asyncio`, an in-process queue, SQLite as the durable boundary and latency at
+every hop. Stage 6 is next only on a new instruction.
 
 ### Awaiting user decision, unchanged
 
@@ -646,19 +832,17 @@ as the durable boundary, latency measured at every hop.
 
 ## Last successful test
 
-**2026-12-03, 12:30 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 128
-passed, 0 failed, no network for the unit tests. `ruff check .` passed. Two
-`--replay` report runs for 2026-12-03 produced byte-identical JSON and markdown.
-The previous run was 115 passed at 12:00 IST.
+**2026-12-03, 14:59 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 185
+passed, 6 warnings in 13.93s. `python -m ruff check .` passed. The Stage 5
+self-test produced a `TradeProposal` and an `IndexDecision` with 24 UTC latency
+records. Two Stage 5 replays of `sess-4267f74a9c939285` were byte-identical.
+The previous local run was 128 passed at 12:30 IST.
 
 ---
 
 ## Exact next step
 
-**Stage 5 — intraday agent architecture.** All 22 agents, one process, `asyncio`,
-in-process queue, SQLite as the durable boundary, latency recorded at every hop.
-
-Three things to settle first, all recorded above: whether PermID routing needs a
-precision filter before it feeds a decision, whether the `llm` sentiment provider
-is built now or after the latency gate, and how `thin_evidence` is enforced when
-a signal is formed.
+**Stage 6, only on the next instruction.** Collapse correlated proposals and
+build the performance ledger. Stage 5 is complete and no Stage 6 code was
+started. Before a forward test, the live LSEG boundary must be enriched through
+Stage 4 routing, and the LLM sentiment decision must be made on measured data.

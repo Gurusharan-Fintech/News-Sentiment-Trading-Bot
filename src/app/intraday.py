@@ -1,0 +1,579 @@
+"""Stage 5 intraday skeleton: one process, one bus, twenty-two agents.
+
+The external news boundary is a 20 second poll because LSEG has no push feed.
+Inside the process every hand-off is an asyncio event. SQLite is the durable
+boundary: agent outputs, latency, execution reports and recovery state are all
+written before the next hop is taken.
+
+This stage builds structure and authority, not strategy quality. It is dry run
+only. There is no broker call and no live order anywhere in this module.
+
+What this module does not do: it does not tune sentiment, collapse correlated
+drivers, keep a performance ledger or place an order.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any, Protocol
+
+import structlog
+
+from .agents.base import BaseAgent, canonical_json, contract_id
+from .agents.calculation import CalculationAgent, ChainFixture, OptionQuote
+from .agents.central import CentralAgent
+from .agents.decision import DecisionAgent
+from .agents.index_main import IndexMainAgent
+from .agents.place_trade import PlaceTradeAgent
+from .agents.risk import RiskAgent
+from .agents.sentiment import SentimentAgent
+from .clock import now_utc, to_utc
+from .eventbus import BusEvent, EventBus
+from .latency import LatencyRecorder
+from .news.sentiment import LexiconClassifier
+
+log = structlog.get_logger(__name__)
+
+ALL_INDICES = ("nifty", "banknifty", "finnifty", "sensex")
+ACTIVE_INDICES = ("nifty", "banknifty", "finnifty")
+SHADOW_INDICES = ("sensex",)
+DEFAULT_MAX_SPREAD_PCT = 0.15
+
+
+class ReplayMismatch(RuntimeError):
+    """A stored decision did not reproduce from its stored inputs."""
+
+
+class NewsPollSource(Protocol):
+    """External boundary. LSEG has no push, so this is always a poll."""
+
+    interval_s: int
+
+    async def poll(self) -> list[dict[str, Any]]: ...
+
+
+class LsegNewsPollSource:
+    """Poll LSEG headlines on the configured interval. No streaming is assumed."""
+
+    def __init__(self, ld: Any, fetch_window: Any, config: Any) -> None:
+        self.ld = ld
+        self.fetch_window = fetch_window
+        self.interval_s = int(config.news.poll_interval_s)
+        self.query = str(config.news.query_base)
+        self.config = config
+
+    async def poll(self) -> list[dict[str, Any]]:
+        end = to_utc(now_utc())
+        start = end - timedelta(seconds=self.interval_s)
+        stories, coverage = self.fetch_window(self.ld, self.query, start, end)
+        if not coverage.covered:
+            log.warning("intraday.poll_window_not_covered", last=str(coverage.last))
+        return [
+            {
+                "story_id": story.story_id,
+                "index": "nifty",
+                "headline": story.headline,
+                "published_at": story.published_at.isoformat(),
+                "source_code": story.source_code,
+                "subject_codes": [],
+                "permids": [],
+                "weight": 1.0,
+                "novelty": False,
+                "event_code": "",
+                "driver_key": story.story_id,
+                "source_quality": 1.0,
+                "metadata_ok": True,
+            }
+            for story in stories
+        ]
+
+
+class SyntheticNewsSource:
+    """A fixed-source poll used by --self-test. No vendor call."""
+
+    def __init__(self, index: str, count: int = 5, *, now_fn: Any = now_utc) -> None:
+        self.index = index
+        self.count = count
+        self.now_fn = now_fn
+        self.interval_s = 20
+
+    async def poll(self) -> list[dict[str, Any]]:
+        published = to_utc(self.now_fn()) - timedelta(seconds=30)
+        return [
+            {
+                "story_id": f"SYN-{number:03d}",
+                "index": self.index,
+                "headline": "Reliance Industries beats estimates as profits surge",
+                "published_at": published.isoformat(),
+                "source_code": "NS:RTRS",
+                "subject_codes": ["P:4295873232", "M:3F"],
+                "permids": ["P:4295873232"],
+                "weight": 1.0,
+                "novelty": False,
+                "event_code": "M:3F",
+                "driver_key": "reliance-profit",
+                "source_quality": 1.0,
+                "metadata_ok": True,
+            }
+            for number in range(1, self.count + 1)
+        ]
+
+
+@dataclass(frozen=True)
+class AgentRegistry:
+    """The 22 logical agents, addressable by a stable name."""
+
+    agents: dict[str, BaseAgent]
+
+    def addresses(self) -> tuple[str, ...]:
+        return tuple(sorted(self.agents))
+
+    def __len__(self) -> int:
+        return len(self.agents)
+
+
+def default_chain(index: str) -> ChainFixture:
+    """A small injected chain fixture. It is not broker data."""
+    lot = {"nifty": 65, "banknifty": 30, "finnifty": 60, "sensex": 20}[index]
+    return ChainFixture(
+        index=index,
+        quotes=(
+            OptionQuote(f"{index.upper()}-CE-24000", "2026-12-10", 24000.0, "CE",
+                        0.55, 120.0, 119.5, 120.5, lot),
+            OptionQuote(f"{index.upper()}-PE-24000", "2026-12-10", 24000.0, "PE",
+                        -0.45, 110.0, 109.5, 110.5, lot),
+        ),
+    )
+
+
+def config_digest(config: Any) -> str:
+    payload = {
+        "news": config.news.model_dump(mode="json"),
+        "risk": config.risk.model_dump(mode="json"),
+        "indices": {name: spec.model_dump(mode="json") for name, spec in config.indices.items()},
+    }
+    return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+def build_registry(config: Any) -> AgentRegistry:
+    """Instantiate exactly twenty-two logical agents."""
+    classifier = LexiconClassifier()
+    agents: dict[str, BaseAgent] = {"central.central_main": CentralAgent()}
+    for index in ALL_INDICES:
+        spec = config.indices[index]
+        agents[f"{index}.sentiment"] = SentimentAgent(f"{index}.sentiment", classifier)
+        agents[f"{index}.risk_analysis"] = RiskAgent(f"{index}.risk_analysis")
+        agents[f"{index}.decision"] = DecisionAgent(f"{index}.decision")
+        agents[f"{index}.position_calculation"] = CalculationAgent(f"{index}.position_calculation")
+        agents[f"{index}.main_index"] = IndexMainAgent(
+            f"{index}.main_index",
+            index,
+            enabled=bool(spec.tradable) and index in ACTIVE_INDICES,
+            shadow=bool(spec.shadow),
+        )
+    agents["place_trade.place_trade"] = PlaceTradeAgent()
+    return AgentRegistry(agents)
+
+
+class IntradaySession:
+    """One dry-run session with fail-closed state and replayable outputs."""
+
+    def __init__(
+        self,
+        db: Any,
+        config: Any,
+        *,
+        session_id: str | None = None,
+        now_fn: Any = now_utc,
+        chain_fixtures: dict[str, ChainFixture] | None = None,
+        replay: bool = False,
+    ) -> None:
+        self.db = db
+        self.config = config
+        self.now_fn = now_fn
+        self.replay_mode = replay
+        self.trade_date = to_utc(now_fn()).date().isoformat()
+        self.config_hash = config_digest(config)
+        started = to_utc(now_fn())
+        self.session_id = session_id or (
+            "sess-" + hashlib.sha256(
+                f"{self.trade_date}|{started.isoformat()}|{self.config_hash}".encode()
+            ).hexdigest()[:16]
+        )
+        self.registry = build_registry(config)
+        self.bus = EventBus(self.session_id, now_fn=now_fn)
+        self.latency = LatencyRecorder(db, self.session_id, now_fn=now_fn)
+        self.chain_fixtures = chain_fixtures or {name: default_chain(name) for name in ALL_INDICES}
+        self.state = "NO_TRADE"
+        self.entries_allowed = False
+        self.exit_handling = True
+        self.flat = True
+        self.halted = False
+        self.results: list[dict[str, Any]] = []
+        self.context: dict[str, Any] = {
+            "conflicting_codes": False,
+            "regime_conflict": False,
+            "correlation_conflict": False,
+            "liquidity_preview": True,
+            "rsi": 50.0,
+        }
+        self._pending: dict[tuple[str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = {}
+        self._sequence = 0
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def start(self) -> None:
+        started = to_utc(self.now_fn())
+        self.db.start_intraday_session(
+            self.session_id, self.trade_date, started, self.config_hash
+        )
+        self._save_state("NO_TRADE", "start", entries_allowed=False)
+
+    def activate(self) -> None:
+        """Move a clean session to dry-run active. Recovery must be cleared first."""
+        if self.state == "RECOVERY" or self.halted:
+            raise RuntimeError("cannot activate a halted or recovering session")
+        self.state = "ACTIVE"
+        self.entries_allowed = True
+        self._save_state(self.state, "activated", entries_allowed=True)
+
+    def halt(self, reason: str) -> None:
+        """Fail closed. Exits stay alive; new entries stop."""
+        self.halted = True
+        self.state = "NO_TRADE"
+        self.entries_allowed = False
+        self.exit_handling = True
+        self._save_state(self.state, reason, entries_allowed=False)
+        log.error("intraday.halted", reason=reason, session_id=self.session_id)
+
+    def recover(self) -> bool:
+        """If an interrupted session exists, enter recovery and stay flat-gated."""
+        started = to_utc(self.now_fn())
+        interrupted = [
+            row
+            for row in self.db.open_intraday_sessions()
+            if row["session_id"] != self.session_id
+        ]
+        if not interrupted:
+            return False
+        for row in interrupted:
+            self.db.finish_intraday_session(row["session_id"], started, "INTERRUPTED")
+        open_positions = sum(
+            self.db.open_position_count(str(row["session_id"])) for row in interrupted
+        )
+        self.state = "RECOVERY"
+        self.entries_allowed = False
+        self.flat = open_positions == 0
+        self._save_state(
+            self.state,
+            f"RESTART_RECOVERY open_positions={open_positions}",
+            entries_allowed=False,
+        )
+        self.latency.record(
+            "recovery", started, metadata={"open_positions": open_positions}
+        )
+        return True
+
+    def mark_flat(self) -> None:
+        """Explicit reconciliation step before entries are allowed again."""
+        self.flat = True
+        if self.state == "RECOVERY":
+            self.state = "ACTIVE"
+            self.entries_allowed = not self.halted
+        self._save_state(self.state, "MARK_FLAT", entries_allowed=self.entries_allowed)
+
+    def finish(self) -> None:
+        ended = to_utc(self.now_fn())
+        self.db.finish_intraday_session(self.session_id, ended, self.state)
+        self._save_state(self.state, "finished", entries_allowed=self.entries_allowed)
+
+    def _save_state(self, state: str, reason: str, *, entries_allowed: bool) -> None:
+        self.db.save_recovery_state(
+            self.session_id,
+            state=state,
+            entries_allowed=entries_allowed,
+            flat=self.flat,
+            reason=reason,
+            updated_at=to_utc(self.now_fn()),
+        )
+
+    # -- events ------------------------------------------------------------
+
+    async def _publish(self, topic: str, payload: dict[str, Any], hop: str) -> BusEvent:
+        started = to_utc(self.now_fn())
+        event = await self.bus.publish(topic, payload)
+        self.latency.record(hop, started, metadata={"topic": topic})
+        return event
+
+    async def publish_story(self, index: str, story: dict[str, Any]) -> BusEvent:
+        if index not in ALL_INDICES:
+            raise ValueError(f"unknown index {index!r}")
+        payload = {"index": index, "story": dict(story)}
+        return await self._publish("story", payload, "bus.story")
+
+    async def process_stories(self) -> list[dict[str, Any]]:
+        """Drain story events, classify, aggregate and run the full chain."""
+        events = await self.bus.drain("story")
+        for event in events:
+            index = str(event.payload["index"])
+            story = dict(event.payload["story"])
+            agent = self.registry.agents[f"{index}.sentiment"]
+            inputs = {"story": story}
+            try:
+                signal, _ = agent.run(
+                    inputs,
+                    db=self.db,
+                    session_id=self.session_id,
+                    sequence=self._next(),
+                    now_fn=self.now_fn,
+                    cache_only=self.replay_mode,
+                )
+                item = signal.to_dict()
+                item["published_at"] = story["published_at"]
+                self._pending.setdefault((index, story["driver_key"]), []).append((item, story))
+            except Exception as exc:  # noqa: BLE001 - fail closed on any exception
+                self.halt(f"UNHANDLED_EXCEPTION:{type(exc).__name__}:{exc}")
+                return self.results
+
+        for (index, driver_key), items in sorted(self._pending.items()):
+            try:
+                await self._run_chain(index, driver_key, items)
+            except Exception as exc:  # noqa: BLE001 - fail closed on any exception
+                self.halt(f"UNHANDLED_EXCEPTION:{type(exc).__name__}:{exc}")
+                break
+        self._pending.clear()
+        return self.results
+
+    def _next(self) -> int:
+        self._sequence += 1
+        return self._sequence
+
+    def _config_payload(self) -> dict[str, Any]:
+        return {
+            "limits": self.config.risk.limits.model_dump(mode="json"),
+            "stops": self.config.risk.stops.model_dump(mode="json"),
+            "max_spread_pct": DEFAULT_MAX_SPREAD_PCT,
+        }
+
+    def _book_context(self) -> dict[str, Any]:
+        reports = self.db.execution_reports_for(self.session_id)
+        return {
+            "open_positions": self.db.open_position_count(self.session_id),
+            "max_positions": int(self.config.risk.limits.max_concurrent_positions),
+            "daily_trades": sum(1 for row in reports if row["state"] == "dry_run"),
+            "max_trades": int(self.config.risk.limits.max_trades_per_day),
+            "risk_multiplier": 1.0,
+        }
+
+    def _portfolio_context(self) -> dict[str, Any]:
+        return {
+            "state": self.state,
+            "entries_allowed": self.entries_allowed,
+            "halted": self.halted,
+            "flat": self.flat,
+            "open_positions": self.db.open_position_count(self.session_id),
+            "max_positions": int(self.config.risk.limits.max_concurrent_positions),
+            "daily_loss_pct": 0.0,
+            "daily_loss_halt_pct": float(self.config.risk.limits.daily_loss_halt_pct),
+        }
+
+    async def _run_chain(
+        self, index: str, driver_key: str, items: list[tuple[dict[str, Any], dict[str, Any]]]
+    ) -> None:
+        signals = [item for item, _ in items]
+        as_of = to_utc(self.now_fn()).isoformat()
+        sentiment = self.registry.agents[f"{index}.sentiment"]
+        cluster, _ = sentiment.aggregate(
+            {
+                "index": index,
+                "driver_key": driver_key,
+                "signals": signals,
+                "as_of": as_of,
+            },
+            db=self.db,
+            session_id=self.session_id,
+            sequence=self._next(),
+            now_fn=self.now_fn,
+            cache_only=self.replay_mode,
+        )
+        cluster_data = cluster.to_dict()
+        cluster_id = contract_id(cluster_data)
+        await self._publish(
+            "cluster",
+            {"index": index, "cluster": cluster_data, "signals": signals},
+            "bus.cluster",
+        )
+
+        total_weight = sum(float(item["weight"]) for item in signals)
+        context = {
+            "conflicting_codes": any(bool(story.get("conflicting_codes", False)) for _, story in items)
+            or bool(self.context["conflicting_codes"]),
+            "novelty_weight_share": (
+                sum(float(item["weight"]) for item in signals if item["novelty"]) / total_weight
+                if total_weight
+                else 1.0
+            ),
+            "metadata_unresolved": sum(0 if story.get("metadata_ok", True) else 1 for _, story in items),
+            "source_quality": (
+                sum(float(story.get("source_quality", 1.0)) for _, story in items) / len(items)
+                if items
+                else 0.0
+            ),
+            "regime_conflict": bool(self.context["regime_conflict"]),
+            "correlation_conflict": bool(self.context["correlation_conflict"]),
+            "liquidity_preview": bool(self.context["liquidity_preview"]),
+            "max_signal_age_s": int(self.config.news.max_signal_age_s),
+        }
+        risk, _ = self._agent(
+            f"{index}.risk_analysis",
+            {"cluster_id": cluster_id, "cluster": cluster_data, "context": context},
+        )
+        await self._publish("risk", risk.to_dict(), "bus.risk")
+
+        decision, _ = self._agent(
+            f"{index}.decision",
+            {
+                "cluster_id": cluster_id,
+                "cluster": cluster_data,
+                "risk": risk.to_dict(),
+                "signals": signals,
+                "rsi": float(self.context["rsi"]),
+                "max_signal_age_s": int(self.config.news.max_signal_age_s),
+            },
+        )
+        await self._publish("decision", decision.to_dict(), "bus.decision")
+
+        proposal, _ = self._agent(
+            f"{index}.position_calculation",
+            {
+                "decision": decision.to_dict(),
+                "risk": risk.to_dict(),
+                "signals": signals,
+                "chain": self.chain_fixtures[index].to_dict(),
+                "config": self._config_payload(),
+            },
+        )
+        await self._publish("proposal", proposal.to_dict(), "bus.proposal")
+
+        index_decision, _ = self._agent(
+            f"{index}.main_index",
+            {
+                "proposal": proposal.to_dict(),
+                "index": index,
+                "book_context": self._book_context(),
+            },
+        )
+        main_agent = self.registry.agents[f"{index}.main_index"]
+        assert isinstance(main_agent, IndexMainAgent)
+        main_agent.record(index_decision)
+        await self._publish("index_decision", index_decision.to_dict(), "bus.index_decision")
+
+        clearance, _ = self._agent(
+            "central.central_main",
+            {
+                "decision": index_decision.to_dict(),
+                "proposal": proposal.to_dict(),
+                "portfolio_context": self._portfolio_context(),
+            },
+        )
+        await self._publish("clearance", clearance.to_dict(), "bus.clearance")
+
+        execution, _ = self._agent(
+            "place_trade.place_trade",
+            {
+                "clearance": clearance.to_dict(),
+                "index_decision": index_decision.to_dict(),
+                "proposal": proposal.to_dict(),
+            },
+        )
+        report = execution.to_dict()
+        if not self.replay_mode:
+            self.db.save_execution_report(
+                self.session_id,
+                client_order_id=report["client_order_id"],
+                broker_order_id=report["broker_order_id"],
+                state=report["state"],
+                filled_qty=report["filled_qty"],
+                avg_price=report["avg_price"],
+                slippage=report["slippage"],
+                created_at=execution.created_at,
+            )
+        await self._publish("execution", report, "bus.execution")
+
+        self.results.extend(
+            [
+                {"output_type": "ClusterSignal", "output": cluster_data},
+                {"output_type": "RiskAssessment", "output": risk.to_dict()},
+                {"output_type": "OpportunityDecision", "output": decision.to_dict()},
+                {"output_type": "TradeProposal", "output": proposal.to_dict()},
+                {"output_type": "IndexDecision", "output": index_decision.to_dict()},
+                {"output_type": "PortfolioClearance", "output": clearance.to_dict()},
+                {"output_type": "ExecutionReport", "output": report},
+            ]
+        )
+
+    def _agent(self, address: str, inputs: dict[str, Any]) -> tuple[Any, bool]:
+        agent = self.registry.agents[address]
+        return agent.run(
+            inputs,
+            db=self.db,
+            session_id=self.session_id,
+            sequence=self._next(),
+            now_fn=self.now_fn,
+            cache_only=self.replay_mode,
+        )
+
+    def record_exit(self, reason: str) -> dict[str, Any]:
+        """Exit path is recorded, never approved and never sent as an order."""
+        if not self.exit_handling:
+            raise RuntimeError("exit handling is disabled")
+        agent = self.registry.agents["place_trade.place_trade"]
+        assert isinstance(agent, PlaceTradeAgent)
+        return agent.record_exit(
+            {"reason": reason, "session_id": self.session_id, "bypass": "approval_chain"},
+            db=self.db,
+            session_id=self.session_id,
+            sequence=self._next(),
+            now_fn=self.now_fn,
+        )
+
+    def replay(self, session_id: str) -> list[dict[str, Any]]:
+        """Rebuild decisions from stored inputs. No classifier or model is called."""
+        rows = self.db.agent_outputs_for(session_id)
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            inputs = canonical_json(json.loads(row["inputs_json"]))
+            recomputed = hashlib.sha256(
+                f"{row['prompt_version']}\x1f{row['model_id']}\x1f{inputs}".encode()
+            ).hexdigest()
+            if recomputed != row["cache_key"]:
+                raise ReplayMismatch(
+                    f"{row['output_type']}: stored key {row['cache_key']} != {recomputed}"
+                )
+            results.append(
+                {
+                    "output_type": row["output_type"],
+                    "agent_name": row["agent_name"],
+                    "output": canonical_json(json.loads(row["output_json"])),
+                }
+            )
+        return results
+
+
+__all__ = [
+    "ACTIVE_INDICES",
+    "ALL_INDICES",
+    "SHADOW_INDICES",
+    "AgentRegistry",
+    "IntradaySession",
+    "LsegNewsPollSource",
+    "NewsPollSource",
+    "ReplayMismatch",
+    "SyntheticNewsSource",
+    "build_registry",
+    "config_digest",
+    "default_chain",
+]

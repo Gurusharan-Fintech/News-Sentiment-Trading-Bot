@@ -84,3 +84,71 @@ CREATE TABLE IF NOT EXISTS sentiment_cache (
     classifier_version  TEXT NOT NULL,
     created_at          TEXT NOT NULL
 );
+
+-- Stage 5 additions. These tables are additive, so SCHEMA_VERSION is not
+-- bumped: apply_schema() runs this script on every connect and CREATE TABLE
+-- IF NOT EXISTS is enough. Nothing here changes the shape of a Stage 4 table.
+
+CREATE TABLE IF NOT EXISTS intraday_sessions (
+    session_id    TEXT PRIMARY KEY,
+    trade_date    TEXT NOT NULL,
+    started_at    TEXT NOT NULL,
+    ended_at      TEXT,
+    state         TEXT NOT NULL,
+    config_hash   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_outputs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    cache_key       TEXT NOT NULL,
+    session_id      TEXT NOT NULL,
+    sequence        INTEGER NOT NULL,
+    agent_name      TEXT NOT NULL,
+    output_type     TEXT NOT NULL,
+    prompt_version  TEXT NOT NULL,
+    model_id        TEXT NOT NULL,
+    inputs_json     TEXT NOT NULL,
+    output_json     TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    UNIQUE (session_id, cache_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_outputs_session
+    ON agent_outputs (session_id, sequence);
+CREATE INDEX IF NOT EXISTS idx_agent_outputs_cache
+    ON agent_outputs (cache_key);
+
+CREATE TABLE IF NOT EXISTS latency_records (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id    TEXT NOT NULL,
+    hop           TEXT NOT NULL,
+    latency_ms    REAL NOT NULL,
+    created_at    TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS idx_latency_session
+    ON latency_records (session_id, id);
+
+CREATE TABLE IF NOT EXISTS execution_reports (
+    client_order_id  TEXT PRIMARY KEY,
+    session_id       TEXT NOT NULL,
+    broker_order_id  TEXT NOT NULL,
+    state            TEXT NOT NULL,
+    filled_qty       INTEGER NOT NULL,
+    avg_price        REAL NOT NULL,
+    slippage         REAL NOT NULL,
+    created_at       TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_execution_session
+    ON execution_reports (session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS recovery_state (
+    session_id      TEXT PRIMARY KEY,
+    state           TEXT NOT NULL,
+    entries_allowed INTEGER NOT NULL,
+    flat            INTEGER NOT NULL,
+    reason          TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);

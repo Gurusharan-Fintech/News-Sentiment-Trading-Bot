@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.config import AppConfig, load_config
+from app.store import Database
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_CONFIG_DIR = REPO_ROOT / "config"
@@ -40,3 +41,13 @@ def paper_config(config_dir: Path) -> AppConfig:
 def live_config(config_dir: Path) -> AppConfig:
     """The live configuration. Parsed only: nothing here authorises trading."""
     return load_config("live", config_dir=config_dir)
+
+
+@pytest.fixture
+def db(tmp_path: Path):
+    """An isolated SQLite database with the current schema applied."""
+    database = Database(tmp_path / "intraday.db").connect()
+    try:
+        yield database
+    finally:
+        database.close()

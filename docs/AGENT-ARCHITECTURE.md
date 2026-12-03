@@ -237,7 +237,7 @@ Stated plainly, with the fix attached. None of these is a reason to abandon the 
 
 **1. Risk Analysis and Decision will collapse into theatre unless Risk is mechanical.** Two consecutive agents asked to judge the same thing will agree, because there is no information between them. The fix is section 3: Risk enumerates failure conditions, Decision applies thresholds. Different jobs, different outputs, no overlap.
 
-**2. Fundamentals cannot be sourced from LSEG.** The Main Index Agent is specified to maintain "relevant fundamentals". Tested against your account: `HDFCBANK.NS`, `ICICIBANK.NS` and `RELIANCE.NS` all fail to resolve, `0#.NSEI` constituents fail, and `SBIN.NS` silently resolves to an ETF rather than State Bank. There is no fundamentals feed here. The fix is to replace "fundamentals" with a **static context pack**: index composition, sector weights, and the event calendar, maintained quarterly in config. Honest, small, and sufficient for the job the field is actually doing.
+**2. Fundamentals can be sourced from LSEG, but only through resolved RICs.** The earlier negative was caused by guessed RICs. `HDFCBANK.NS`, `ICICIBANK.NS` and `RELIANCE.NS` are wrong; `SBIN.NS` silently resolves to an ETF. `discovery.search` resolves the correct mnemonics, and `TR.PE`, `TR.NetIncome`, `TR.FreeFloat` and other fundamentals then return live values. See `rules.md` 3.7 and 3.10. The static context pack idea was proposed as a workaround for a failed lookup and is withdrawn. The accepted decision is live fundamentals through corrected RIC syntax.
 
 **3. Twenty-two agents each calling a model would be unaffordable, slow and unbacktestable.** Covered in section 3. The fix is one model call per story and none elsewhere.
 
@@ -297,4 +297,4 @@ Point 5 matters and is easy to miss. Collapse assumes agreement. Disagreement on
 ## 13. What I still need
 
 1. **The broker.** MegaBull is blocked pending documentation. Dhan sandbox is ready and documented.
-2. **Confirmation that NIFTY-only is acceptable for the first forward test**, given the five lakh capital arithmetic in `LSEG-SYNTAX.md` section 8.
+2. **Confirmation that the three active groups are acceptable for the first forward test**, on the 15,00,000 sizing basis recorded in `PROJECT_STATE.md`. SENSEX remains shadow. This is not live-trading approval.

@@ -184,18 +184,18 @@ a blocker.
 
 **Objective.** The 22-agent structure, event-driven, running from 09:15 to close, with latency measured at every hop.
 
-**This stage builds the skeleton, not the strategy.** All four groups exist. Only NIFTY is enabled. The rest run in shadow.
+**This stage builds the skeleton, not the strategy.** All four groups exist. NIFTY, BANKNIFTY and FINNIFTY are enabled on the dry-run decision path. SENSEX runs in shadow only, because no constituent list is entitled. No forward test or live order is authorised by this stage.
 
 **Architecture conformance is mandatory.** Build exactly what `docs/AGENT-ARCHITECTURE.md` specifies:
 
 | Agent | Count | Implementation |
 |---|---|---|
-| Sentiment | 4 | One model call per story, cached |
+| Sentiment | 4 | One classification per story, cached; Stage 5 uses the deterministic lexicon, not an LLM |
 | Risk Analysis | 4 | Mechanical checks, hard veto |
 | Decision | 4 | Thresholds and RSI veto |
 | Position Calculation | 4 | Arithmetic over the chain |
 | Main Index | 4 | Stateful approval |
-| Central Main | 1 | Clearance, collapse, ledger |
+| Central Main | 1 | Stage 5 clearance gate only; collapse and ledger are Stage 6 |
 | Place Trade | 1 | Broker adapter, exits |
 
 One process, `asyncio`, in-process queue, SQLite as the durable boundary. Not twenty-two processes.
@@ -360,7 +360,7 @@ The five rules that must hold in every stage:
 | Event-driven rather than polling | LSEG has no push | Poll at the boundary, event-driven inside |
 | Stage 10 uses MegaBull | API blocked, no docs | Dhan sandbox, as already agreed |
 | Stage 8 uses LSEG for history | No options data in LSEG | LSEG for news and prices, NSE bhavcopy for options |
-| Build all four index groups | Only NIFTY is tradeable at five lakh | Build four, trade one, shadow the rest |
+| Build all four index groups | Three active dry-run groups on a 15,00,000 sizing basis; SENSEX shadow | Build four, run three active, shadow SENSEX |
 | Stage 7 builds SENSEX second | No constituent entitlement, BSE data blocked | **Resolved: SENSEX moved to fourth** |
 
 ---
@@ -387,4 +387,4 @@ Prompts are issued one at a time, on your instruction. This document does not ge
 
 1. **SENSEX position in the build order.** Second as specified, or deferred to fourth given the entitlement gaps.
 2. **Whether shadow agents log full proposals or only counts.** Full proposals cost storage, counts cost less insight.
-3. **Capital review.** NIFTY-only holds at five lakh. BANKNIFTY needs roughly thirteen lakh.
+3. **Capital review.** Sizing basis is 15,00,000 for three active dry-run groups. No live capital is authorised.

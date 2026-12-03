@@ -167,6 +167,29 @@ BSE's bhavcopy is not openly fetchable. The URL returns HTTP 200 but the body is
 
 Getting SENSEX history means driving their site with a session, or finding another source. Combined with the earlier finding that SENSEX correlates at 0.99 with NIFTY and has thinner depth, this is a third independent reason to ship it disabled.
 
+### 3.5 The LSEG expired-options article is not a route for this project
+
+Article: `https://developers.lseg.com/en/article-catalog/article/finding-expired-options-and-backtesting-a-short-iron-condor-stra`
+Notebook: `https://github.com/LSEG-API-Samples/Article.EikonAPI.RDP.Python.OptionStrategyBacktesting`
+
+The article does **not** expose a single API that returns expired options. It reconstructs candidate RICs from Refinitiv RIC rules and exchange rules, then validates them one at a time. Its scope is OPRA exchange-traded US index and equity options, AM settled, third Friday of each month. The worked example is NDX from 2015 to October 2021. The tested assets are NDX, SPX, IBM, TWTR and AAPL.
+
+The API calls in the notebook are:
+
+```python
+rdp.open_desktop_session(app_key)
+rdp.get_data(universe=asset, fields=["TR.CAEffectiveDate", "TR.CAAdjustmentFactor", "TR.CAAdjustmentType"], parameters={"CAEventType": "SSP", "SDate": ..., "EDate": "-50Y"})
+rdp.get_data(asset, fields=["TR.PriceClose"], parameters={"SDate": date})
+rdp.get_historical_price_summaries(RIC, start=sdate, end=edate, interval=rdp.Intervals.DAILY, fields=["BID", "ASK", "TRDPRC_1"])
+rdp.get_historical_price_summaries(".VIX", start=sdate_req, end=edate_1, fields=["TRDPRC_1"], interval=rdp.Intervals.DAILY)
+```
+
+The article's own limits matter more than its example. It says reconstruction is not easily scalable, weekly expiries and other asset classes are not covered, transaction costs are zero, illiquid OTM strikes often have no contract, and validation can hit the 10,000 request daily limit. The repository's `Datasets` folder contains only processed strategy spreadsheets for US underlyings, not raw reusable options history.
+
+Consequence for this project: **no change to the data plan.** LSEG remains news, prices, constituents and fundamentals. NSE bhavcopy remains daily historical options. Intraday options history must still be cached forward from live sessions. The article is a useful warning about RIC reconstruction effort, not a new data source for NIFTY, BANKNIFTY, FINNIFTY or SENSEX.
+
+A fresh live retest of the article's exact RIC was attempted on `lseg-data` 2.1.1 but was blocked by the local execution policy. No new live result is claimed from that attempt. The earlier verified negative for LSEG options data in `rules.md` section 4 remains the evidence.
+
 ---
 
 ## 4. What I recommend

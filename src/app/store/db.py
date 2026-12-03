@@ -20,7 +20,7 @@ import threading
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
@@ -319,3 +319,204 @@ class Database:
             "SELECT source FROM index_constituents WHERE index_name = ? LIMIT 1", (index_name,)
         )
         return rows[0]["source"] if rows else None
+
+    # -- stage 5: intraday sessions ----------------------------------------
+
+    def start_intraday_session(
+        self, session_id: str, trade_date: str, started_at: datetime, config_hash: str
+    ) -> None:
+        """Record the start of one intraday session. Idempotent by session id."""
+        self._write(
+            "INSERT INTO intraday_sessions"
+            " (session_id, trade_date, started_at, state, config_hash)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(session_id) DO NOTHING",
+            (session_id, trade_date, started_at.isoformat(), "NO_TRADE", config_hash),
+        )
+
+    def finish_intraday_session(self, session_id: str, ended_at: datetime, state: str) -> None:
+        self._write(
+            "UPDATE intraday_sessions SET ended_at = ?, state = ? WHERE session_id = ?",
+            (ended_at.isoformat(), state, session_id),
+        )
+
+    def intraday_session(self, session_id: str) -> sqlite3.Row | None:
+        rows = self._rows(
+            "SELECT * FROM intraday_sessions WHERE session_id = ?", (session_id,)
+        )
+        return rows[0] if rows else None
+
+    def open_intraday_sessions(self) -> list[sqlite3.Row]:
+        """Sessions with no end time, including a killed process's last session."""
+        return self._rows(
+            "SELECT * FROM intraday_sessions WHERE ended_at IS NULL"
+            " ORDER BY started_at, session_id"
+        )
+
+    def save_agent_output(
+        self,
+        *,
+        cache_key: str,
+        session_id: str,
+        sequence: int,
+        agent_name: str,
+        output_type: str,
+        prompt_version: str,
+        model_id: str,
+        inputs_json: str,
+        output_json: str,
+        created_at: datetime,
+    ) -> None:
+        """Store one cached agent output. A repeated key never overwrites the first."""
+        self._write(
+            "INSERT INTO agent_outputs"
+            " (cache_key, session_id, sequence, agent_name, output_type,"
+            "  prompt_version, model_id, inputs_json, output_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(session_id, cache_key) DO NOTHING",
+            (
+                cache_key,
+                session_id,
+                sequence,
+                agent_name,
+                output_type,
+                prompt_version,
+                model_id,
+                inputs_json,
+                output_json,
+                created_at.isoformat(),
+            ),
+        )
+
+    def get_agent_output(
+        self, cache_key: str, session_id: str | None = None
+    ) -> sqlite3.Row | None:
+        if session_id is not None:
+            rows = self._rows(
+                "SELECT * FROM agent_outputs WHERE cache_key = ? AND session_id = ?"
+                " ORDER BY id LIMIT 1",
+                (cache_key, session_id),
+            )
+        else:
+            rows = self._rows(
+                "SELECT * FROM agent_outputs WHERE cache_key = ? ORDER BY id LIMIT 1",
+                (cache_key,),
+            )
+        return rows[0] if rows else None
+
+    def agent_outputs_for(
+        self, session_id: str, output_type: str | None = None
+    ) -> list[sqlite3.Row]:
+        if output_type is None:
+            return self._rows(
+                "SELECT * FROM agent_outputs WHERE session_id = ? ORDER BY sequence, id",
+                (session_id,),
+            )
+        return self._rows(
+            "SELECT * FROM agent_outputs WHERE session_id = ? AND output_type = ?"
+            " ORDER BY sequence, id",
+            (session_id, output_type),
+        )
+
+    def save_latency(
+        self,
+        session_id: str,
+        hop: str,
+        latency_ms: float,
+        created_at: datetime,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        payload = json.dumps(metadata or {}, sort_keys=True, separators=(",", ":"))
+        self._write(
+            "INSERT INTO latency_records (session_id, hop, latency_ms, created_at, metadata_json)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (session_id, hop, round(latency_ms, 3), created_at.isoformat(), payload),
+        )
+
+    def latency_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM latency_records WHERE session_id = ? ORDER BY id", (session_id,)
+        )
+
+    def save_execution_report(
+        self,
+        session_id: str,
+        *,
+        client_order_id: str,
+        broker_order_id: str,
+        state: str,
+        filled_qty: int,
+        avg_price: float,
+        slippage: float,
+        created_at: datetime,
+    ) -> None:
+        """Store a dry-run report. No broker call is made here."""
+        self._write(
+            "INSERT INTO execution_reports"
+            " (client_order_id, session_id, broker_order_id, state, filled_qty,"
+            "  avg_price, slippage, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(client_order_id) DO NOTHING",
+            (
+                client_order_id,
+                session_id,
+                broker_order_id,
+                state,
+                filled_qty,
+                avg_price,
+                slippage,
+                created_at.isoformat(),
+            ),
+        )
+
+    def execution_reports_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM execution_reports WHERE session_id = ? ORDER BY created_at,"
+            " client_order_id",
+            (session_id,),
+        )
+
+    def open_position_count(self, session_id: str) -> int:
+        """Dry-run reports have zero fills, so an open position is fixture-driven."""
+        rows = self._rows(
+            "SELECT COUNT(*) AS n FROM execution_reports"
+            " WHERE session_id = ? AND filled_qty > 0 AND state NOT IN ('closed', 'exited')",
+            (session_id,),
+        )
+        return int(rows[0]["n"])
+
+    def save_recovery_state(
+        self,
+        session_id: str,
+        *,
+        state: str,
+        entries_allowed: bool,
+        flat: bool,
+        reason: str,
+        updated_at: datetime,
+    ) -> None:
+        self._write(
+            "INSERT INTO recovery_state"
+            " (session_id, state, entries_allowed, flat, reason, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(session_id) DO UPDATE SET"
+            "   state = excluded.state,"
+            "   entries_allowed = excluded.entries_allowed,"
+            "   flat = excluded.flat,"
+            "   reason = excluded.reason,"
+            "   updated_at = excluded.updated_at",
+            (
+                session_id,
+                state,
+                int(entries_allowed),
+                int(flat),
+                reason,
+                updated_at.isoformat(),
+            ),
+        )
+
+    def recovery_state(self, session_id: str) -> sqlite3.Row | None:
+        rows = self._rows(
+            "SELECT * FROM recovery_state WHERE session_id = ?", (session_id,)
+        )
+        return rows[0] if rows else None
