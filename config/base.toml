@@ -22,6 +22,9 @@ call_timeout_s = 5
 reconnect_backoff_s = [2, 5, 10, 30, 60]
 
 [market]
+# All four are IST wall-clock. They are combined with the trade date in IST and
+# converted to UTC by app.clock.market_instant; nothing reads them as local
+# time. 09:15 IST is 03:45 UTC, 15:30 IST is 10:00 UTC.
 open_time = "09:15"
 last_entry_time = "14:15"
 square_off_time = "15:12"
