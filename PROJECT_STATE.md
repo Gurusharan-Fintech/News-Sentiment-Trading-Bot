@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 07:45 IST (2026-12-03T02:15:23Z). Computed, not
+Last updated: 2026-12-03 12:00 IST (2026-12-03T06:30:58Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 3 build session.
+Updated by: Stage 4 build session.
 
 ---
 
@@ -15,7 +15,10 @@ Updated by: Stage 3 build session.
 The "run twice on different days" gate item was withdrawn on 2026-12-03 as
 over-strict: Stage 4 exercises the same code path on every trading day.
 
-Stage 4 — pre-market news agent — built and unit-tested, live run pending.
+Stage 4 — pre-market news agent — **CLOSED 2026-12-03**, after the routing
+correction. The 09:00 report routes real stories to three indices.
+
+Stage 5 has not started.
 
 ---
 
@@ -292,9 +295,46 @@ config/base.toml              [market] documented as IST
 
 ## Stage 4 — pre-market news agent
 
-**Status: built and unit-tested. The live run is blocked on a Workspace sign-in:
-the client is running on its Start Page, so the handshake port accepts
-connections and never answers.**
+**Status: complete on 2026-12-03, after the routing correction below.** The first
+live run produced 336 stories and zero routes on every index. That is fixed:
+2026-12-02 now yields 36 stories on NIFTY, 1 on BANKNIFTY and 2 on FINNIFTY.
+
+### Correction: routing produced nothing
+
+Recorded because the failure was invisible and the reason matters.
+
+**What was believed.** That a story's `P:` code was a PermID returned by
+`discovery.search`, and that a constituent's sector could be matched against a
+news `B:` code.
+
+**What was true.**
+
+1. `TR.PermID` is not a data field. It raises "Unable to resolve all requested
+   fields". `_try_field` caught that and returned `None`, so all 84 constituent
+   rows cached a NULL PermID and every story silently failed to match. A lookup
+   that cannot fail loudly fails invisibly.
+2. `index_constituents.sector` held TRBC industry **names** ("Banking Services"),
+   while news carries numeric **codes** (`B:219`). The comparison could never
+   match, and no vendor field returns a news-style `B:` code.
+3. The bridge does exist, just not where it was looked for. `discovery.search`
+   returns 11-digit PermIDs which never match a news `P:` code. But
+   `content.symbol_conversion` with `SymbolTypes.OA_PERM_ID` returns 10-digit
+   IssuerOAPermIDs, and those do: **7 of 132** distinct news `P:` codes on
+   2026-12-02 matched a NIFTY constituent exactly.
+
+**What was done.** Entity routing now resolves PermIDs through
+`symbol_conversion`. The silent `_try_field` is gone; every required column is
+fetched by `required_column`, which raises naming the field. The unused
+`trbc_industry` column was removed rather than left NULL, because an always-empty
+column is how the original bug stayed hidden. Sector routing is off
+(`routing.sector_enabled = false`) and setting it true raises rather than
+quietly routing nothing.
+
+**Why name matching was not built.** The prompt's F3 replaced PermID matching with
+alias matching on the assumption that no bridge existed. The bridge exists, so
+F3 was not needed and was not built. `HDFC Life` cannot collide with `HDFC Bank`
+because the comparison is an exact identifier, not a word: 4295994245 and
+4295873232 route to different indices.
 
 ### What it does
 
@@ -366,11 +406,12 @@ sentiment quality.
 
 ### Deviations from the Stage 4 prompt
 
-1. **Five tables and three columns beyond the listed schema.**
-   `index_constituents.permid` and `.sector` because routing by entity and by
-   sector need them, `.source` because the prompt asks for the SENSEX marker,
-   `story_dedupe` because a suppressed story needs somewhere to be recorded, and
-   `sentiment_cache` because the cache is keyed by content hash, not story id.
+1. **Three tables and one column beyond the listed schema.**
+   `index_constituents.permid` because routing needs it, `.source` because the
+   prompt asks for the SENSEX marker, `story_dedupe` because a suppressed story
+   needs somewhere to be recorded, and `sentiment_cache` because the cache is
+   keyed by content hash, not story id. `index_routing.reason_detail` records
+   which PermID matched.
 2. **The translation rule is decided on code overlap, not headline similarity.**
    The prompt asks for a 0.85 headline ratio between a CJK headline and its
    English original. That ratio is near zero across scripts and could never fire.
@@ -385,6 +426,43 @@ sentiment quality.
 5. **Sentiment runs on the headline only.** A body excerpt would be one more
    vendor call per story, which doubles the metadata budget. The classifier takes
    an excerpt and the pipeline passes an empty one.
+6. **`--replay` was added.** Determinism cannot be shown against a live feed that
+   changes between identical requests, so the CLI can rebuild from stored
+   `news_items`. That is also the path a backtest will use.
+
+### Verification, 2026-12-02
+
+```
+window   2026-12-01T10:00:00+00:00 .. 2026-12-02T03:30:00+00:00  covered=True
+stories  seen 284  suppressed 17  scored 267  unresolved 0
+nifty      stories 36   net  -8.34   entity 36 / sector 0
+banknifty  stories 1    net -100.00  entity 1  / sector 0
+finnifty   stories 2    net   +0.00  entity 2  / sector 0
+sensex     no constituents, nothing routed
+```
+
+All 84 constituents now carry a PermID (50 / 14 / 20). Three named examples:
+
+| headline | index | matched | weight |
+|---|---|---|---|
+| RELIANCE INDUSTRIES - GETS TAX PENALTY OF 14 MLN RUPEES | nifty | RELI.NS via `P:4295873232`-family id | 7.585 |
+| CANARA BANK - UNIONS TO GO ON STRIKE ON DECEMBER 3, 2026 | banknifty | CNBK.NS | 1.018 |
+| ADANI PORTS - HANDLES CARGO VOLUME OF 50 MMT IN NOV | nifty | APSE.NS | 1.285 |
+
+Determinism: two `--replay` runs produced byte-identical JSON and markdown, same
+MD5. Two live runs did **not**: 283, 284 and 283 unique stories from three
+identical requests to the same closed window. The vendor's history is not fixed,
+so determinism is a property of the pipeline given fixed input, and is proven
+that way.
+
+### Known limitation: PermID precision
+
+A story carries every entity it mentions, not only its subject. "India Morning
+Newsletter, December 2" carries two constituent PermIDs and therefore routed to
+NIFTY and FINNIFTY. The route is explainable and the identifier is correct, but
+a newsletter is not a driver. A precision filter, such as requiring the entity
+name in the headline, is a Stage 5 decision to be made against measured data
+rather than guessed now.
 
 ---
 
@@ -400,6 +478,9 @@ sentiment quality.
 | 6 | **A repetition attached to a logon trigger does not repeat.** It fired once and stopped. | A repeating schedule needs a separate time trigger with an indefinite repetition. Measured, not assumed. |
 | 7 | **The first `get_data` after opening takes ~6 s**, later calls 0.7-2.7 s. | A 5 s health timeout false-negatives on the first probe. `open()` warms the connection. |
 | 8 | **A forced Workspace kill costs a manual sign-in.** The client will not restart from a script. | Never kill Workspace casually. Record it before any deliberate outage test. |
+| 9 | **`TR.PermID` does not exist; `symbol_conversion` `OA_PERM_ID` does.** 10-digit IssuerOAPermIDs match news `P:` codes, 11-digit `discovery.search` PermIDs do not. | Entity identity comes from `symbol_conversion`. Never compare identifier families without checking they are the same one. |
+| 10 | **Cursor paging overlaps at page boundaries.** 52 duplicate rows in one 17-hour window. | Collapse by story id before anything is scored, or a duplicate is scored and routed twice. |
+| 11 | **The vendor's historical window is not stable.** Three identical requests returned 283, 284, 283 stories. | Byte-identical reports require replay from stored rows. Live runs will differ by a story or two. |
 
 ---
 
@@ -407,12 +488,12 @@ sentiment quality.
 
 ### Immediate
 
-Nothing. Stage 3 is closed.
+Nothing. Stages 3 and 4 are closed.
 
-### Stage 4, in progress
+### Stage 5, next
 
-Pre-market news agent: 09:00 IST report over the overnight window, routing by
-PermID and sector, one model call per story, stored in SQLite.
+The 22-agent intraday structure. One process, `asyncio`, in-process queue, SQLite
+as the durable boundary, latency measured at every hop.
 
 ### Awaiting user decision, unchanged
 
@@ -431,15 +512,17 @@ PermID and sector, one model call per story, stored in SQLite.
 
 ## Last successful test
 
-**2026-12-03 07:38 IST.** `python -m pytest -q` — 56 passed, 0 skipped, no
-network, no session. Also green in CI.
+**2026-12-03, 12:00 IST.** `python -m pytest -q` — 115 passed, 0 skipped, no
+network for the unit tests. Two `--replay` report runs produced byte-identical
+JSON and markdown.
 
 ---
 
 ## Exact next step
 
-Restart Workspace, run the reconnect check above, then start Stage 4. Before any
-scheduling code is written, remember: the supervisor ticks every five minutes, so
-a session started inside the window can be up to five minutes late. Stage 4's
-09:00 report needs a pre-open start, which means a `pre_open` time in
-`config/base.toml`, not a fixed trigger.
+**Stage 5 — intraday agent architecture.** All 22 agents, one process, `asyncio`,
+in-process queue, SQLite as the durable boundary, latency recorded at every hop.
+
+Two things to settle first, both recorded above: whether PermID routing needs a
+precision filter before it feeds a decision, and whether the `llm` sentiment
+provider is built now or after the latency gate.

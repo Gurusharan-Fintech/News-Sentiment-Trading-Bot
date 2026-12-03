@@ -16,6 +16,14 @@ max_quote_drift_pct = 0.3
 # G:5B is India-weighted, not India-only. G:IN does not exist (rules.md 3.4).
 query_base = "(G:5B) AND source:RTRS"
 
+[routing]
+# Sector routing compares news `B:` codes against TRBC sector data. News carries
+# numeric codes such as B:219; the vendor returns industry names such as
+# "Chemicals". No field returns the news-style code, so the comparison cannot
+# match. Disabled rather than faked: a report with no sector routes is honest, a
+# report with invented mappings is not.
+sector_enabled = false
+
 [sentiment]
 # "lexicon" is the only implementation in Stage 4: deterministic, no network, no
 # key. "llm" exists as a typed stub that raises until a provider, key, model,

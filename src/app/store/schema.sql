@@ -3,9 +3,9 @@
 --
 -- Four tables are additions beyond the Stage 4 specification, and each is
 -- recorded in PROJECT_STATE.md:
---   index_constituents.permid   routing by entity needs permid -> ric
---   index_constituents.sector   routing by sector needs a sector per constituent
---   index_constituents.source   'discovery' or 'static', for the SENSEX marker
+--   index_constituents.permid         routing by entity needs permid -> ric
+--   index_constituents.source         'discovery' or 'static', for SENSEX
+--   index_routing.reason_detail       which PermID matched
 --   story_dedupe                a suppressed story needs somewhere to be recorded
 --   sentiment_cache             the classifier cache is keyed by content hash,
 --                               not by story id
@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS index_routing (
     entity_ric    TEXT,
     entity_weight REAL,
     reason        TEXT NOT NULL,
+    reason_detail TEXT NOT NULL DEFAULT '',
     created_at    TEXT NOT NULL
 );
 
@@ -64,7 +65,6 @@ CREATE TABLE IF NOT EXISTS index_constituents (
     weight      REAL NOT NULL,
     as_of       TEXT NOT NULL,
     permid      TEXT,
-    sector      TEXT,
     source      TEXT NOT NULL DEFAULT 'discovery',
     PRIMARY KEY (index_name, ric)
 );

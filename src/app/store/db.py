@@ -24,6 +24,13 @@ from typing import Self
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
+# Bumped when a column changes shape. The derived tables are rebuilt from the
+# vendor on the next run, so a bump drops them rather than migrating rows that
+# can be regenerated in seconds. News, metadata and sentiment are kept: those
+# cost vendor calls to rebuild.
+SCHEMA_VERSION = 3
+DERIVED_TABLES = ("index_constituents", "index_routing")
+
 
 class Database:
     """A single-writer SQLite handle."""
@@ -48,8 +55,14 @@ class Database:
         return self
 
     def apply_schema(self) -> None:
-        """Apply schema.sql. Idempotent by construction: every statement is IF NOT EXISTS."""
+        """Apply schema.sql, rebuilding derived tables when the version moved."""
+        version = int(self._rows("PRAGMA user_version")[0][0])
+        if version < SCHEMA_VERSION:
+            for table in DERIVED_TABLES:
+                self._execute_script(f"DROP TABLE IF EXISTS {table};")
         self._execute_script(SCHEMA_PATH.read_text(encoding="utf-8"))
+        if version < SCHEMA_VERSION:
+            self._execute_script(f"PRAGMA user_version = {SCHEMA_VERSION};")
 
     def _execute_script(self, script: str) -> None:
         connection = self._require()
@@ -122,6 +135,15 @@ class Database:
             "   source_code = excluded.source_code,"
             "   headline = excluded.headline",
             (story_id, published_at.isoformat(), source_code, headline, ingested_at.isoformat()),
+        )
+
+    def news_in_window(self, start: datetime, end: datetime) -> list[sqlite3.Row]:
+        """Stored stories inside a window, for replay without the vendor."""
+        return self._rows(
+            "SELECT story_id, published_at_utc, source_code, headline FROM news_items"
+            " WHERE published_at_utc >= ? AND published_at_utc < ?"
+            " ORDER BY published_at_utc, story_id",
+            (start.isoformat(), end.isoformat()),
         )
 
     def news_count(self) -> int:
@@ -204,18 +226,29 @@ class Database:
         entity_ric: str | None,
         entity_weight: float | None,
         created_at: datetime,
+        reason_detail: str = "",
     ) -> None:
         self._write(
-            "INSERT INTO index_routing (story_id, index_name, entity_ric, entity_weight, reason, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)"
+            "INSERT INTO index_routing"
+            " (story_id, index_name, entity_ric, entity_weight, reason, reason_detail, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(story_id, index_name, reason, IFNULL(entity_ric, '')) DO UPDATE SET"
-            "   entity_weight = excluded.entity_weight",
-            (story_id, index_name, entity_ric, entity_weight, reason, created_at.isoformat()),
+            "   entity_weight = excluded.entity_weight,"
+            "   reason_detail = excluded.reason_detail",
+            (
+                story_id,
+                index_name,
+                entity_ric,
+                entity_weight,
+                reason,
+                reason_detail,
+                created_at.isoformat(),
+            ),
         )
 
     def routing_for_story(self, story_id: str) -> list[sqlite3.Row]:
         return self._rows(
-            "SELECT index_name, reason, entity_ric, entity_weight FROM index_routing"
+            "SELECT index_name, reason, entity_ric, entity_weight, reason_detail FROM index_routing"
             " WHERE story_id = ? ORDER BY index_name, reason",
             (story_id,),
         )
@@ -250,16 +283,18 @@ class Database:
         as_of: str,
         source: str,
     ) -> int:
-        """Replace one index's constituents. `rows` is (ric, name, weight, permid, sector)."""
+        """Replace one index's constituents. `rows` is (ric, name, weight, permid)."""
         connection = self._require()
-        payload = [(index_name, ric, name, weight, as_of, permid, sector, source)
-                   for ric, name, weight, permid, sector in rows]
+        payload = [
+            (index_name, ric, name, weight, as_of, permid, source)
+            for ric, name, weight, permid in rows
+        ]
         with self._lock:
             connection.execute("DELETE FROM index_constituents WHERE index_name = ?", (index_name,))
             connection.executemany(
                 "INSERT INTO index_constituents"
-                " (index_name, ric, name, weight, as_of, permid, sector, source)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                " (index_name, ric, name, weight, as_of, permid, source)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 payload,
             )
             connection.commit()
@@ -267,7 +302,7 @@ class Database:
 
     def get_constituents(self, index_name: str) -> list[sqlite3.Row]:
         return self._rows(
-            "SELECT ric, name, weight, as_of, permid, sector, source FROM index_constituents"
+            "SELECT ric, name, weight, as_of, permid, source FROM index_constituents"
             " WHERE index_name = ? ORDER BY weight DESC, ric",
             (index_name,),
         )

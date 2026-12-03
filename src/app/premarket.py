@@ -202,6 +202,7 @@ def run_premarket(
     db: Database,
     out_dir: Path,
     limiter: RateLimiter | None = None,
+    replay: bool = False,
 ) -> dict[str, Any]:
     """Run the whole pipeline for one trade date and write the report."""
     limiter = limiter or RateLimiter()
@@ -210,6 +211,12 @@ def run_premarket(
     report_at = market_instant(trade_date, "report", config.market)
     window_start, window_end = overnight_window(trade_date, config.market)
     warnings: list[str] = []
+
+    if config.routing.sector_enabled:
+        raise NotImplementedError(
+            "sector routing needs a B: code to TRBC mapping, which does not exist; "
+            "see PROJECT_STATE.md. Set routing.sector_enabled = false."
+        )
 
     as_of = trade_date.isoformat()
     if db.constituents_as_of("nifty") != as_of:
@@ -222,13 +229,48 @@ def run_premarket(
             warnings.append(
                 f"{name}: no constituents available, nothing can be routed to this index"
             )
+    if not config.routing.sector_enabled:
+        warnings.append(
+            "sector routing disabled: news carries B: codes, the vendor returns TRBC "
+            "industry names, and no field maps one to the other"
+        )
 
-    stories, coverage = fetch_window(
-        ld, config.news.query_base, window_start, window_end, limiter
-    )
+    if replay:
+        # Determinism is a property of the pipeline given fixed input. The live
+        # vendor is not fixed: identical requests for a past window returned 283,
+        # 284 and 283 stories. Replay reads what is already stored, so a re-run
+        # tests this code and nothing else.
+        rows = db.news_in_window(window_start, window_end)
+        stories = [
+            Story(
+                story_id=row["story_id"],
+                published_at=datetime.fromisoformat(row["published_at_utc"]),
+                source_code=row["source_code"],
+                headline=row["headline"],
+            )
+            for row in rows
+        ]
+        coverage = Coverage(
+            requested_start=window_start,
+            requested_end=window_end,
+            covered=True,
+            pages=0,
+            rows=len(stories),
+            first=stories[0].published_at if stories else None,
+            last=stories[-1].published_at if stories else None,
+        )
+        warnings.append("replayed from stored news_items: the vendor was not queried")
+    else:
+        stories, coverage = fetch_window(
+            ld, config.news.query_base, window_start, window_end, limiter
+        )
     if not coverage.covered:
         warnings.append(
             f"window not covered: stopped at {coverage.last} before {coverage.requested_end}"
+        )
+    if coverage.duplicate_rows:
+        warnings.append(
+            f"{coverage.duplicate_rows} overlapping rows from page boundaries, collapsed by story id"
         )
 
     reuters = [story for story in stories if is_reuters(story)]
@@ -285,6 +327,7 @@ def run_premarket(
                 route.entity_ric,
                 route.weight,
                 now_utc(),
+                route.reason_detail,
             )
         scored.append(ScoredStory(story, direction, confidence, tuple(routes)))
 

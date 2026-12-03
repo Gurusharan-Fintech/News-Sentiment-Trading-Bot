@@ -17,8 +17,8 @@ END = datetime(2026, 12, 2, 3, 30, tzinfo=UTC)
 REPORT_AT = datetime(2026, 12, 2, 3, 30, tzinfo=UTC)
 
 NIFTY = [
-    Constituent("HDBK.NS", "HDFC Bank", 11.39, permid="55837400214", sector="B:3010"),
-    Constituent("ICBK.NS", "ICICI Bank", 9.85, permid="55837400215", sector="B:3010"),
+    Constituent("HDBK.NS", "HDFC Bank", 11.39, permid="55837400214"),
+    Constituent("ICBK.NS", "ICICI Bank", 9.85, permid="55837400215"),
 ]
 
 

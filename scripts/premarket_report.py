@@ -34,6 +34,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Pre-market news report")
     parser.add_argument("--date", required=True, help="trade date, YYYY-MM-DD")
     parser.add_argument("--out", default=str(REPORTS_DIR), help="output directory")
+    parser.add_argument(
+        "--replay",
+        action="store_true",
+        help="rebuild from stored news_items instead of querying the vendor",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -66,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
             db=database,
             out_dir=Path(args.out),
             limiter=RateLimiter(),
+            replay=args.replay,
         )
     except Exception as exc:  # noqa: BLE001 - reported with a traceback-free message
         log.error("premarket.failed", error=f"{type(exc).__name__}: {exc}")

@@ -70,6 +70,10 @@ class NewsSection(_Section):
     query_base: str = Field(min_length=1)
 
 
+class RoutingSection(_Section):
+    sector_enabled: bool
+
+
 class SentimentSection(_Section):
     provider: Literal["lexicon", "llm"]
 
@@ -245,6 +249,7 @@ class AppConfig(BaseSettings):
 
     app: AppSection
     news: NewsSection
+    routing: RoutingSection
     sentiment: SentimentSection
     session: SessionSection
     market: MarketSection

@@ -51,7 +51,7 @@ def test_unknown_story_meta_is_none(db: Database) -> None:
 def test_constituents_replace_and_read(db: Database) -> None:
     db.replace_constituents(
         "nifty",
-        [("HDBK.NS", "HDFC Bank", 11.39, "55837400214", "B:3010")],
+        [("HDBK.NS", "HDFC Bank", 11.39, "55837400214")],
         as_of="2026-12-02",
         source="discovery",
     )
@@ -63,8 +63,8 @@ def test_constituents_replace_and_read(db: Database) -> None:
 
 
 def test_constituents_replace_does_not_accumulate(db: Database) -> None:
-    db.replace_constituents("nifty", [("A.NS", "A", 50.0, None, None)], "2026-12-01", "discovery")
-    db.replace_constituents("nifty", [("B.NS", "B", 100.0, None, None)], "2026-12-02", "discovery")
+    db.replace_constituents("nifty", [("A.NS", "A", 50.0, None)], "2026-12-01", "discovery")
+    db.replace_constituents("nifty", [("B.NS", "B", 100.0, None)], "2026-12-02", "discovery")
     assert [row["ric"] for row in db.get_constituents("nifty")] == ["B.NS"]
 
 

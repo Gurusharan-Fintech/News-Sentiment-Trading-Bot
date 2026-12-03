@@ -52,6 +52,7 @@ class Coverage:
     rows: int
     first: datetime | None
     last: datetime | None
+    duplicate_rows: int = 0
 
     @property
     def complete(self) -> bool:
@@ -101,7 +102,7 @@ def fetch_window(
             break
         frame = _utc_index(frame)
         frames.append(frame)
-        following = frame.index.max() + pd.Timedelta(seconds=1)
+        following = frame.index.max() + pd.Timedelta("1s")
         if following <= cursor:
             capped = True
             break
@@ -114,20 +115,26 @@ def fetch_window(
     )
     combined = _utc_index(combined) if len(combined) else combined
 
-    stories: list[Story] = []
+    # Cursor paging overlaps at page boundaries: the same story can arrive twice.
+    # One story is one story, so the id is the key and repeats are counted, not
+    # scored. Without this, a duplicated row is scored twice and routed twice.
+    unique: dict[str, Story] = {}
+    duplicate_rows = 0
     if len(combined):
         # The vendor filters on date, so trim to the window we asked for.
         inside = combined[(combined.index >= start) & (combined.index < end)]
         for published_at, row in inside.iterrows():
-            stories.append(
-                Story(
-                    story_id=str(row["storyId"]),
-                    published_at=published_at.to_pydatetime().astimezone(UTC),
-                    source_code=str(row["sourceCode"]),
-                    headline=str(row["headline"]).strip(),
-                )
+            story_id = str(row["storyId"])
+            if story_id in unique:
+                duplicate_rows += 1
+                continue
+            unique[story_id] = Story(
+                story_id=story_id,
+                published_at=published_at.to_pydatetime().astimezone(UTC),
+                source_code=str(row["sourceCode"]),
+                headline=str(row["headline"]).strip(),
             )
-    stories.sort(key=lambda story: (story.published_at, story.story_id))
+    stories = sorted(unique.values(), key=lambda story: (story.published_at, story.story_id))
 
     coverage = Coverage(
         requested_start=start,
@@ -137,6 +144,7 @@ def fetch_window(
         rows=len(stories),
         first=stories[0].published_at if stories else None,
         last=stories[-1].published_at if stories else None,
+        duplicate_rows=duplicate_rows,
     )
     _ = capped  # reported through `covered`; kept named for readability
     return stories, coverage
