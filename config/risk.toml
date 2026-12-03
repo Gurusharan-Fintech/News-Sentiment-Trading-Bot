@@ -1,11 +1,12 @@
 # Risk book. Every limit here is enforced in code before an order is sent.
 # A limit that exists only in this file does not exist (README 6.1).
 #
-# Capital is five lakh rupees. At that size only NIFTY weekly fits inside the
-# premium cap, which is why the other three indices are shadow (rules.md 5).
+# Sizing basis is 15,00,000. That is intended live capital, not the sandbox
+# balance: sandbox funds are simulated, so sizing against them would invalidate
+# the forward test.
 
 [limits]
-capital_inr = 500000
+capital_inr = 1500000
 risk_per_trade_pct = 0.75
 max_premium_per_trade_pct = 2.0
 max_concurrent_positions = 2

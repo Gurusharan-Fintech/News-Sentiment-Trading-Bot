@@ -10,6 +10,9 @@
 # tradable = false means the group may run and log proposals but may not send an
 # order. shadow = true means decisions are recorded without a proposal at all.
 # An index is never both.
+#
+# Forward-test status: NIFTY, BANKNIFTY and FINNIFTY active on a 15 lakh sizing
+# basis. SENSEX shadow until its static constituent list is verified.
 
 [indices.nifty]
 ric = ".NSEI"
@@ -24,16 +27,16 @@ ric = ".NSEBANK"
 chain = "0#.NSEBANK"
 lot_size = 30
 weekly = "none"
-tradable = false
-shadow = true
+tradable = true
+shadow = false
 
 [indices.finnifty]
 ric = ".NIFTYFIN"
 chain = "0#.NIFTYFIN"
 lot_size = 60
 weekly = "none"
-tradable = false
-shadow = true
+tradable = true
+shadow = false
 
 [indices.sensex]
 ric = ".BSESN"

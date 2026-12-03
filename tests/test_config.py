@@ -13,7 +13,8 @@ import pytest
 
 from app.config import ConfigError, load_config
 
-SHADOW_INDICES = ["banknifty", "finnifty", "sensex"]
+TRADABLE_INDICES = ["nifty", "banknifty", "finnifty"]
+SHADOW_INDICES = ["sensex"]
 
 
 def _edit(path: Path, old: str, new: str) -> None:
@@ -32,7 +33,7 @@ def test_timezone_is_ist(paper_config) -> None:
     assert paper_config.app.timezone == "Asia/Kolkata"
 
 
-def test_nifty_is_the_tradable_index(paper_config) -> None:
+def test_nifty_contract_facts(paper_config) -> None:
     nifty = paper_config.indices["nifty"]
     assert nifty.ric == ".NSEI"
     assert nifty.chain == "0#.NSEI"
@@ -41,8 +42,15 @@ def test_nifty_is_the_tradable_index(paper_config) -> None:
     assert nifty.shadow is False
 
 
+@pytest.mark.parametrize("name", TRADABLE_INDICES)
+def test_forward_test_groups_are_tradable(paper_config, name: str) -> None:
+    spec = paper_config.indices[name]
+    assert spec.tradable is True
+    assert spec.shadow is False
+
+
 @pytest.mark.parametrize("name", SHADOW_INDICES)
-def test_other_indices_are_shadow_only(paper_config, name: str) -> None:
+def test_sensex_is_shadow_only(paper_config, name: str) -> None:
     spec = paper_config.indices[name]
     assert spec.tradable is False
     assert spec.shadow is True
@@ -54,7 +62,7 @@ def test_sensex_constituents_are_flagged_unavailable(paper_config) -> None:
 
 def test_capital_and_position_limits(paper_config) -> None:
     limits = paper_config.risk.limits
-    assert limits.capital_inr == 500000
+    assert limits.capital_inr == 1500000
     assert limits.max_concurrent_positions == 2
     assert limits.max_positions_per_cluster == 1
 
@@ -72,7 +80,7 @@ def test_missing_key_raises_instead_of_defaulting(config_dir: Path) -> None:
 
 
 def test_out_of_range_value_raises(config_dir: Path) -> None:
-    _edit(config_dir / "risk.toml", "capital_inr = 500000", "capital_inr = 0")
+    _edit(config_dir / "risk.toml", "capital_inr = 1500000", "capital_inr = 0")
     with pytest.raises(ConfigError, match="capital_inr"):
         load_config("paper", config_dir=config_dir)
 

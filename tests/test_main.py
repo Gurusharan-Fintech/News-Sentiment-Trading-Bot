@@ -27,18 +27,18 @@ def test_check_reports_the_gate_values(capsys: pytest.CaptureFixture[str]) -> No
     out = capsys.readouterr().out
     assert "environment : paper" in out
     assert "timezone    : Asia/Kolkata" in out
-    assert "capital_inr : 500000" in out
+    assert "capital_inr : 1500000" in out
 
 
-def test_check_marks_only_nifty_tradable(capsys: pytest.CaptureFixture[str]) -> None:
+def test_check_marks_forward_test_groups_tradable(capsys: pytest.CaptureFixture[str]) -> None:
     cli.main(["--check"])
     rows = _index_rows(capsys.readouterr().out)
     assert set(rows) == {"nifty", "banknifty", "finnifty", "sensex"}
-    assert rows["nifty"][3] == "yes"
-    assert rows["nifty"][4] == "no"
-    for name in ("banknifty", "finnifty", "sensex"):
-        assert rows[name][3] == "no", name
-        assert rows[name][4] == "yes", name
+    for name in ("nifty", "banknifty", "finnifty"):
+        assert rows[name][3] == "yes", name
+        assert rows[name][4] == "no", name
+    assert rows["sensex"][3] == "no"
+    assert rows["sensex"][4] == "yes"
 
 
 def test_unknown_argument_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:

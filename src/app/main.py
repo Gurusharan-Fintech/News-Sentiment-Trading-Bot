@@ -22,7 +22,9 @@ CHECK_ENV = "paper"
 
 
 def _num(value: float) -> str:
-    """Format a number without a trailing .0, so 500000 reads as 500000."""
+    """Format a whole-rupee amount without an exponent or a trailing .0."""
+    if value == int(value):
+        return str(int(value))
     return f"{value:g}"
 
 
