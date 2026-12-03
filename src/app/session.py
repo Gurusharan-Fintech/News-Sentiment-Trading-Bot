@@ -104,7 +104,26 @@ class LsegSession:
             raise SessionError(f"open_session failed: {exc}") from exc
         self._opened = True
         self._state = self._read_state()
+        self._warm_up()
         log.info("session.open", state=self._state)
+
+    def _warm_up(self) -> None:
+        """Pay the first-call cost here, not in the health probe.
+
+        The first `get_data` after opening takes about six seconds while the
+        library pulls field metadata; later calls settle at 0.7-2.7 s. A probe
+        with a five second timeout would report a healthy session as dead on its
+        first call, so the cost is moved to open, where a slow start is expected.
+        A failed warm-up is not fatal: health_check is the gate.
+        """
+        try:
+            _call_with_timeout(
+                lambda: _ld().get_data(".NSEI", fields=["TR.PriceClose"]),
+                max(self.call_timeout_s * 3, 15.0),
+                "warm_up",
+            )
+        except Exception as exc:  # noqa: BLE001 - the probe reports the truth
+            log.warning("session.warm_up_failed", error=str(exc))
 
     def _read_state(self) -> str | None:
         """Read the default session object and stringify it."""

@@ -11,9 +11,9 @@ Updated by: Stage 3 build session.
 
 ## Current stage
 
-**Stage 3 — LSEG connectivity. Seven of eight connectivity items demonstrated.
-The eighth, a successful reconnect after a Workspace restart, is blocked: the
-Workspace client would not restart from a script and needs a manual start.**
+**Stage 3 — LSEG connectivity. All eight connectivity items demonstrated on
+2026-12-03. One gate item remains open: `docs/ROADMAP.md` asks for the report to
+be run twice on different days, and the second run is tomorrow.**
 
 Stage 2 is fully closed. No Stage 4 work has started.
 
@@ -202,20 +202,34 @@ Workspace was killed deliberately, then the session was exercised:
 2. health before     healthy=False latency=5.01s     <- the check, not the session
 3. workspace killed
 4. health after kill healthy=False returned_in=4.08s  call_timeout=5.0s
-6. reconnect         True in 12.0s
-7. health after      healthy=False latency=4.05s
+5. workspace restart required a manual sign-in
+6. reconnect         True in 4.8s
+7. health after      healthy=True latency=0.72s
 ```
 
 Item 4 is the one that matters: with the vendor gone, `health_check` returns
 False in 4.08 s and does not hang. `open()` with Workspace down raises
 `SessionTimeout` after 5 s.
 
-Item 7 did not hold, and the reason is not the code. The Workspace client would
-not restart: `Start-Process` returns a pid that exits with code 0, both inside
-and outside the sandbox, and no process or port 9000 appears. A stale handshake
-state after the forced kill is the likely cause. Until it is restarted by hand,
-"reconnect succeeds" is unproven, and `reconnect()` returning True while the
-link is dead shows that `open_session()` alone is not evidence of a live session.
+Items 6 and 7 took three attempts to reach, and two things came out of it.
+
+**Workspace would not restart from a script.** `Start-Process` returned a pid
+that exited with code 0, both inside and outside the sandbox, and no process or
+port 9000 appeared. Launching through `explorer.exe` started eight processes, but
+the handshake port stayed closed until the client was signed in by hand. So a
+forced kill costs a manual sign-in, which is worth knowing before anyone kills
+Workspace again.
+
+**The health probe was measuring the wrong thing.** The first `get_data` after
+opening takes about six seconds while the library pulls field metadata, and later
+calls settle at 0.7-2.7 s. Against a five second timeout, the first probe
+reported a healthy session as dead, which is what items 2 and 7 showed at first.
+`open()` now warms the connection, and the probe costs 0.71 s. A probe that
+cries wolf is worse than no probe.
+
+**`open_session()` succeeding is not evidence of a live link.** During the
+restart window, `reconnect()` returned True while the vendor was down and the
+next data call failed. Only a data call proves a session.
 
 ---
 
@@ -254,6 +268,8 @@ config/base.toml              [market] documented as IST
 | 4 | **`open_session()` can return while the link is dead.** | Only a data call proves a session. `health_check` is the gate, not `open()`. |
 | 5 | Source codes are `NS:RTRS`, not `RTRS`. | Share calculations must match on suffix. |
 | 6 | **A repetition attached to a logon trigger does not repeat.** It fired once and stopped. | A repeating schedule needs a separate time trigger with an indefinite repetition. Measured, not assumed. |
+| 7 | **The first `get_data` after opening takes ~6 s**, later calls 0.7-2.7 s. | A 5 s health timeout false-negatives on the first probe. `open()` warms the connection. |
+| 8 | **A forced Workspace kill costs a manual sign-in.** The client will not restart from a script. | Never kill Workspace casually. Record it before any deliberate outage test. |
 
 ---
 
@@ -261,9 +277,8 @@ config/base.toml              [market] documented as IST
 
 ### Immediate
 
-1. **Start Workspace by hand**, then prove item 8: reconnect, then a healthy
-   data call. One command does it:
-   `python -c "from app.session import LsegSession; s=LsegSession(); s.open(); print(s.reconnect(), s.health_check())"`
+1. **Run `scripts/connectivity_report.py` again tomorrow** and compare the
+   structure. That is the last item of the Stage 3 gate.
 
 ### Stage 4, next
 
