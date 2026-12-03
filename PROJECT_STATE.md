@@ -2,7 +2,7 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 03:01 IST (2026-12-03T21:31:30Z). Computed, not
+Last updated: 2026-12-04 03:04 IST (2026-12-03T21:34:44Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 7B BANKNIFTY index group session.
@@ -1263,7 +1263,9 @@ banknifty news_smoke no_story raw=0 routed=0
 
 No story was fabricated to make the smoke test pass.
 
-CI: pending push.
+CI: green on commit `bd7909df4e38157ae091a34e0d422db63abac196`.
+Run: https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47207855979
+A documentation-only follow-up commit records this URL.
 
 ### Exact deviations from the Stage 7B prompt
 
@@ -1349,7 +1351,8 @@ Stage 7A CI is green on `27f0704eb7c63efe9aaa17bcd7429042de42a710`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47090433344
 The Stage 7A correction CI is green on `e2f61ae3a0c8b00f81314344a4e2da09c97e9ce2`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47202725241
-Stage 7B CI is pending push.
+Stage 7B CI is green on `bd7909df4e38157ae091a34e0d422db63abac196`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47207855979
 The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
