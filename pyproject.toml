@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lseg-news-trader"
+version = "0.2.0"
+description = "LSEG news to structured intraday trading signals. Stage 2: structure, CI and scheduling only."
+readme = "README.md"
+requires-python = ">=3.13"
+authors = [{ name = "Gurusharan Pannirselvam" }]
+keywords = ["lseg", "news", "trading", "nifty"]
+
+# lseg-data is a pure-Python wheel (py3-none-any), so it installs on Linux CI as
+# well as Windows. Nothing imports it at test time, which is what keeps the test
+# suite free of the Workspace session.
+dependencies = [
+    "lseg-data==2.1.1",
+    "pandas==2.3.3",
+    "numpy==2.5.5",
+    "python-dotenv==1.2.4",
+    "pydantic>=2,<3",
+    "pydantic-settings>=2,<3",
+    "structlog>=24,<25",
+    "APScheduler>=3.10,<3.11",
+    "keyring>=25,<26",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8,<9",
+    "ruff>=0.9,<1",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+# The `live` marker means "needs a real LSEG session and a real network". CI has
+# neither, so they are deselected by default and must be asked for explicitly.
+markers = ["live: needs a live LSEG session"]
+addopts = "-m 'not live'"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
