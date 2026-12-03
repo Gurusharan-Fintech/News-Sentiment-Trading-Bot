@@ -15,7 +15,7 @@ Updated by: Stage 3 build session.
 The "run twice on different days" gate item was withdrawn on 2026-12-03 as
 over-strict: Stage 4 exercises the same code path on every trading day.
 
-Stage 4 — pre-market news agent — in progress.
+Stage 4 — pre-market news agent — built and unit-tested, live run pending.
 
 ---
 
@@ -287,6 +287,104 @@ tests/test_heartbeat.py       rewrite
 rules.md                      6.1 added
 config/base.toml              [market] documented as IST
 ```
+
+---
+
+## Stage 4 — pre-market news agent
+
+**Status: built and unit-tested. The live run is blocked on a Workspace sign-in:
+the client is running on its Start Page, so the handshake port accepts
+connections and never answers.**
+
+### What it does
+
+At 09:00 IST, describe the overnight news for the four indices. No trading, no
+proposals, no thresholds.
+
+```
+08:45  supervisor starts the session runner at pre_open
+09:00  the runner's internal timer fires and writes the report
+09:15  the open, which nothing in this stage acts on
+```
+
+The report is an internal timer, not a supervisor tick: a five-minute tick
+cannot produce a nine o'clock report.
+
+### Pipeline
+
+```
+refresh constituents (once per trade date, three calls per index)
+  -> fetch (G:5B) AND source:RTRS for 15:30 IST yesterday .. 09:00 IST today
+  -> drop anything not ending :RTRS, before it can cost a metadata call
+  -> resolve subject_codes, one story per call, rate limited
+  -> suppress duplicates (brief twin, translation, near duplicate)
+  -> score each survivor once, cached by content hash
+  -> route to indices by PermID or by sector, recording why
+  -> aggregate, write JSON and markdown
+```
+
+### Report schema
+
+```json
+{
+  "trade_date": "2026-12-02",
+  "generated_for_utc": "2026-12-02T03:30:00+00:00",
+  "classifier": {"provider": "lexicon", "version": "lexicon-1"},
+  "window": {"start_utc": "...", "end_utc": "...", "covered": true,
+             "min_published_utc": "...", "max_published_utc": "...", "pages": 2},
+  "counts": {"seen": 0, "suppressed": 0, "scored": 0, "unresolved": 0},
+  "indices": [{"name": "nifty", "stories": 0, "weighted_net_sentiment": 0.0,
+               "routing": {"entity": 0, "sector": 0},
+               "constituents_as_of": "...", "constituents_available": true,
+               "top_drivers": [{"entity": "...", "reason": "entity",
+                                "direction": 1, "weight": 11.39,
+                                "headline": "...", "story_id": "..."}]}],
+  "warnings": []
+}
+```
+
+`generated_for_utc` is the scheduled report instant, not the wall clock. That is
+what makes two runs of the same day byte-identical.
+
+`weighted_net_sentiment` is `sum(direction x confidence x weight) / sum(weight) x
+100`, so it reads as a signed percentage in [-100, 100].
+
+### The classifier
+
+`lexicon-1`. Deterministic word counting with a financial vocabulary, no network,
+no key, no model. It cannot read negation or context and will be wrong often.
+That is deliberate: the Stage 4 gate is reproducibility, not accuracy, and tuning
+now would make the gate untestable.
+
+The provider is a config hook, `sentiment.provider = "lexicon" | "llm"`.
+`LlmClassifier` exists as a typed stub that raises, naming what it needs: a
+provider, a key, a model, a prompt, a timeout and a daily call cap.
+
+**Outstanding decision: whether to build the llm provider, and with which vendor.**
+It is not needed for Stage 5's structure and it is needed before any claim about
+sentiment quality.
+
+### Deviations from the Stage 4 prompt
+
+1. **Five tables and three columns beyond the listed schema.**
+   `index_constituents.permid` and `.sector` because routing by entity and by
+   sector need them, `.source` because the prompt asks for the SENSEX marker,
+   `story_dedupe` because a suppressed story needs somewhere to be recorded, and
+   `sentiment_cache` because the cache is keyed by content hash, not story id.
+2. **The translation rule is decided on code overlap, not headline similarity.**
+   The prompt asks for a 0.85 headline ratio between a CJK headline and its
+   English original. That ratio is near zero across scripts and could never fire.
+   The rule now requires an identical code set of at least three codes within two
+   hours, and records the Jaccard overlap of the code sets as `similarity`.
+3. **No per-index unresolved count.** A story whose metadata failed has no codes,
+   so it cannot be attributed to an index. The count is reported once, overall,
+   and the markdown says why.
+4. **No static SENSEX constituent list.** None is verified, so none was invented.
+   SENSEX has no constituents, routes nothing, and every report says so in a
+   warning.
+5. **Sentiment runs on the headline only.** A body excerpt would be one more
+   vendor call per story, which doubles the metadata budget. The classifier takes
+   an excerpt and the pipeline passes an empty one.
 
 ---
 

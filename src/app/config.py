@@ -70,6 +70,10 @@ class NewsSection(_Section):
     query_base: str = Field(min_length=1)
 
 
+class SentimentSection(_Section):
+    provider: Literal["lexicon", "llm"]
+
+
 class SessionSection(_Section):
     health_check_interval_s: Annotated[int, Field(gt=0)]
     call_timeout_s: Annotated[int, Field(gt=0)]
@@ -241,6 +245,7 @@ class AppConfig(BaseSettings):
 
     app: AppSection
     news: NewsSection
+    sentiment: SentimentSection
     session: SessionSection
     market: MarketSection
     indices: Annotated[dict[str, IndexSpec], Field(min_length=1)]

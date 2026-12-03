@@ -31,3 +31,6 @@ Thumbs.db
 
 # pytest scratch space, kept out of the system temp directory
 .pytest-tmp/
+
+# Generated pre-market reports. Regenerable, and they carry market data.
+reports/

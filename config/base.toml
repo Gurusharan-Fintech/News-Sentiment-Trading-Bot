@@ -16,6 +16,12 @@ max_quote_drift_pct = 0.3
 # G:5B is India-weighted, not India-only. G:IN does not exist (rules.md 3.4).
 query_base = "(G:5B) AND source:RTRS"
 
+[sentiment]
+# "lexicon" is the only implementation in Stage 4: deterministic, no network, no
+# key. "llm" exists as a typed stub that raises until a provider, key, model,
+# prompt and daily call cap are chosen. Its version string is stored on every row.
+provider = "lexicon"
+
 [session]
 health_check_interval_s = 30
 call_timeout_s = 5

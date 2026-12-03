@@ -1,0 +1,286 @@
+"""SQLite persistence. The only place in the project that contains SQL.
+
+Every other module asks this class for rows or hands it values. That is the
+point: when the schema changes there is one file to read, and when a query is
+slow there is one place to look.
+
+One connection, one writer, WAL mode. The trading process is single-writer by
+design, so a second connection would buy nothing and would invite lock
+contention. Readers are the same connection, serialised by a lock.
+
+What this module does not do: it does not score, route, deduplicate or decide.
+It stores what it is given and returns what it is asked for.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from collections.abc import Iterable, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Self
+
+SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+
+
+class Database:
+    """A single-writer SQLite handle."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+        self._connection: sqlite3.Connection | None = None
+        self._lock = threading.Lock()
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def connect(self) -> Database:
+        """Open the file, enable WAL and apply the schema."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(self.path, check_same_thread=False)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=NORMAL")
+        connection.execute("PRAGMA foreign_keys=ON")
+        self._connection = connection
+        self.apply_schema()
+        return self
+
+    def apply_schema(self) -> None:
+        """Apply schema.sql. Idempotent by construction: every statement is IF NOT EXISTS."""
+        self._execute_script(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+    def _execute_script(self, script: str) -> None:
+        connection = self._require()
+        with self._lock:
+            connection.executescript(script)
+            connection.commit()
+
+    def close(self) -> None:
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
+
+    def __enter__(self) -> Self:
+        return self.connect()
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    def _require(self) -> sqlite3.Connection:
+        if self._connection is None:
+            raise RuntimeError("Database.connect() has not been called")
+        return self._connection
+
+    def _write(self, sql: str, params: Sequence[object]) -> None:
+        connection = self._require()
+        with self._lock:
+            connection.execute(sql, params)
+            connection.commit()
+
+    def _rows(self, sql: str, params: Sequence[object] = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            return list(self._require().execute(sql, params).fetchall())
+
+    # -- runs --------------------------------------------------------------
+
+    def start_run(self, trade_date: str, started_at: datetime, status: str = "running") -> int:
+        connection = self._require()
+        with self._lock:
+            cursor = connection.execute(
+                "INSERT INTO runs (trade_date, started_at, status) VALUES (?, ?, ?)",
+                (trade_date, started_at.isoformat(), status),
+            )
+            connection.commit()
+            return int(cursor.lastrowid or 0)
+
+    def finish_run(self, run_id: int, ended_at: datetime, status: str) -> None:
+        self._write(
+            "UPDATE runs SET ended_at = ?, status = ? WHERE id = ?",
+            (ended_at.isoformat(), status, run_id),
+        )
+
+    def run_count(self) -> int:
+        return int(self._rows("SELECT COUNT(*) AS n FROM runs")[0]["n"])
+
+    # -- news --------------------------------------------------------------
+
+    def upsert_news_item(
+        self,
+        story_id: str,
+        published_at: datetime,
+        source_code: str,
+        headline: str,
+        ingested_at: datetime,
+    ) -> None:
+        self._write(
+            "INSERT INTO news_items (story_id, published_at_utc, source_code, headline, ingested_at)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(story_id) DO UPDATE SET"
+            "   published_at_utc = excluded.published_at_utc,"
+            "   source_code = excluded.source_code,"
+            "   headline = excluded.headline",
+            (story_id, published_at.isoformat(), source_code, headline, ingested_at.isoformat()),
+        )
+
+    def news_count(self) -> int:
+        return int(self._rows("SELECT COUNT(*) AS n FROM news_items")[0]["n"])
+
+    # -- metadata ----------------------------------------------------------
+
+    def save_story_meta(
+        self,
+        story_id: str,
+        subject_codes: Sequence[str],
+        permids: Sequence[str],
+        resolved_at: datetime,
+        attempts: int = 1,
+    ) -> None:
+        self._write(
+            "INSERT INTO story_meta (story_id, subject_codes_json, permids_json, resolved_at, attempts)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(story_id) DO UPDATE SET"
+            "   subject_codes_json = excluded.subject_codes_json,"
+            "   permids_json = excluded.permids_json,"
+            "   resolved_at = excluded.resolved_at,"
+            "   attempts = excluded.attempts",
+            (
+                story_id,
+                json.dumps(sorted(subject_codes)),
+                json.dumps(sorted(permids)),
+                resolved_at.isoformat(),
+                attempts,
+            ),
+        )
+
+    def get_story_meta(self, story_id: str) -> tuple[list[str], list[str]] | None:
+        rows = self._rows(
+            "SELECT subject_codes_json, permids_json FROM story_meta WHERE story_id = ?",
+            (story_id,),
+        )
+        if not rows:
+            return None
+        return json.loads(rows[0]["subject_codes_json"]), json.loads(rows[0]["permids_json"])
+
+    # -- sentiment ---------------------------------------------------------
+
+    def save_sentiment(
+        self, story_id: str, direction: int, confidence: float, version: str, created_at: datetime
+    ) -> None:
+        self._write(
+            "INSERT INTO story_sentiment (story_id, direction, confidence, classifier_version, created_at)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(story_id) DO UPDATE SET"
+            "   direction = excluded.direction,"
+            "   confidence = excluded.confidence,"
+            "   classifier_version = excluded.classifier_version",
+            (story_id, direction, confidence, version, created_at.isoformat()),
+        )
+
+    def get_cached_sentiment(self, cache_key: str) -> tuple[int, float] | None:
+        rows = self._rows(
+            "SELECT direction, confidence FROM sentiment_cache WHERE cache_key = ?", (cache_key,)
+        )
+        return (int(rows[0]["direction"]), float(rows[0]["confidence"])) if rows else None
+
+    def save_cached_sentiment(
+        self, cache_key: str, direction: int, confidence: float, version: str, created_at: datetime
+    ) -> None:
+        self._write(
+            "INSERT INTO sentiment_cache (cache_key, direction, confidence, classifier_version, created_at)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(cache_key) DO NOTHING",
+            (cache_key, direction, confidence, version, created_at.isoformat()),
+        )
+
+    # -- routing -----------------------------------------------------------
+
+    def save_routing(
+        self,
+        story_id: str,
+        index_name: str,
+        reason: str,
+        entity_ric: str | None,
+        entity_weight: float | None,
+        created_at: datetime,
+    ) -> None:
+        self._write(
+            "INSERT INTO index_routing (story_id, index_name, entity_ric, entity_weight, reason, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(story_id, index_name, reason, IFNULL(entity_ric, '')) DO UPDATE SET"
+            "   entity_weight = excluded.entity_weight",
+            (story_id, index_name, entity_ric, entity_weight, reason, created_at.isoformat()),
+        )
+
+    def routing_for_story(self, story_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT index_name, reason, entity_ric, entity_weight FROM index_routing"
+            " WHERE story_id = ? ORDER BY index_name, reason",
+            (story_id,),
+        )
+
+    # -- dedupe ------------------------------------------------------------
+
+    def save_suppression(
+        self, story_id: str, survivor_id: str, rule: str, similarity: float, created_at: datetime
+    ) -> None:
+        self._write(
+            "INSERT INTO story_dedupe (story_id, survivor_id, rule, similarity, created_at)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(story_id) DO NOTHING",
+            (story_id, survivor_id, rule, similarity, created_at.isoformat()),
+        )
+
+    def suppressions(self) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT story_id, survivor_id, rule, similarity FROM story_dedupe"
+            " ORDER BY story_id"
+        )
+
+    def suppressed_count(self) -> int:
+        return int(self._rows("SELECT COUNT(*) AS n FROM story_dedupe")[0]["n"])
+
+    # -- constituents ------------------------------------------------------
+
+    def replace_constituents(
+        self,
+        index_name: str,
+        rows: Iterable[tuple[str, str, float, str | None, str | None]],
+        as_of: str,
+        source: str,
+    ) -> int:
+        """Replace one index's constituents. `rows` is (ric, name, weight, permid, sector)."""
+        connection = self._require()
+        payload = [(index_name, ric, name, weight, as_of, permid, sector, source)
+                   for ric, name, weight, permid, sector in rows]
+        with self._lock:
+            connection.execute("DELETE FROM index_constituents WHERE index_name = ?", (index_name,))
+            connection.executemany(
+                "INSERT INTO index_constituents"
+                " (index_name, ric, name, weight, as_of, permid, sector, source)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                payload,
+            )
+            connection.commit()
+        return len(payload)
+
+    def get_constituents(self, index_name: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT ric, name, weight, as_of, permid, sector, source FROM index_constituents"
+            " WHERE index_name = ? ORDER BY weight DESC, ric",
+            (index_name,),
+        )
+
+    def constituents_as_of(self, index_name: str) -> str | None:
+        rows = self._rows(
+            "SELECT MAX(as_of) AS as_of FROM index_constituents WHERE index_name = ?",
+            (index_name,),
+        )
+        return rows[0]["as_of"] if rows and rows[0]["as_of"] else None
+
+    def constituent_sources(self, index_name: str) -> str | None:
+        rows = self._rows(
+            "SELECT source FROM index_constituents WHERE index_name = ? LIMIT 1", (index_name,)
+        )
+        return rows[0]["source"] if rows else None
