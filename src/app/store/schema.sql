@@ -152,3 +152,104 @@ CREATE TABLE IF NOT EXISTS recovery_state (
     reason          TEXT NOT NULL,
     updated_at      TEXT NOT NULL
 );
+
+-- Stage 6 additions. Every table is additive. created_at is always UTC and is
+-- written by the caller from clock.now_utc through the shared helpers.
+
+CREATE TABLE IF NOT EXISTS collapse_records (
+    id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id             TEXT NOT NULL,
+    driver_key             TEXT NOT NULL,
+    survivor_decision_id   TEXT NOT NULL,
+    suppressed_decision_id TEXT NOT NULL,
+    reason_code            TEXT NOT NULL,
+    created_at             TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_collapse_session
+    ON collapse_records (session_id, driver_key);
+
+CREATE TABLE IF NOT EXISTS portfolio_limit_decisions (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id       TEXT NOT NULL,
+    decision_id      TEXT NOT NULL,
+    cleared          INTEGER NOT NULL,
+    reason_codes_json TEXT NOT NULL,
+    size_multiplier   REAL NOT NULL,
+    created_at       TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_limit_decision_session
+    ON portfolio_limit_decisions (session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS intercepted_orders (
+    client_order_id  TEXT PRIMARY KEY,
+    session_id       TEXT NOT NULL,
+    decision_id      TEXT NOT NULL,
+    proposal_id      TEXT NOT NULL,
+    state            TEXT NOT NULL,
+    reason_codes_json TEXT NOT NULL,
+    created_at       TEXT NOT NULL,
+    metadata_json    TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS idx_intercepted_session
+    ON intercepted_orders (session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS health_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  TEXT NOT NULL,
+    component   TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    latency_ms  REAL NOT NULL DEFAULT 0.0,
+    detail      TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_health_session
+    ON health_events (session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  TEXT NOT NULL,
+    severity    TEXT NOT NULL,
+    reason_code TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    resolved    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_alert_session
+    ON alerts (session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS ledger_events (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id       TEXT NOT NULL,
+    agent_name       TEXT NOT NULL,
+    event_type       TEXT NOT NULL,
+    decision_id      TEXT NOT NULL DEFAULT '',
+    proposal_id      TEXT NOT NULL DEFAULT '',
+    index_name       TEXT NOT NULL DEFAULT '',
+    driver_key       TEXT NOT NULL DEFAULT '',
+    reason_codes_json TEXT NOT NULL DEFAULT '[]',
+    metadata_json    TEXT NOT NULL DEFAULT '{}',
+    created_at       TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ledger_events_created
+    ON ledger_events (created_at, agent_name);
+CREATE INDEX IF NOT EXISTS idx_ledger_events_session
+    ON ledger_events (session_id, id);
+
+CREATE TABLE IF NOT EXISTS ledger_outcomes (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id     TEXT NOT NULL,
+    decision_id    TEXT NOT NULL,
+    realised_pnl   REAL NOT NULL,
+    outcome_source TEXT NOT NULL,
+    outcome_label  TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ledger_outcomes_created
+    ON ledger_outcomes (created_at, decision_id);

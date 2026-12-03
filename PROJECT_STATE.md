@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 15:02 IST (2026-12-03T09:32:05Z). Computed, not
+Last updated: 2026-12-03 15:29 IST (2026-12-03T09:59:09Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 5 intraday architecture session.
+Updated by: Stage 6 central monitoring session.
 
 ---
 
@@ -20,12 +20,18 @@ below.** The earlier closure was premature: routing was proven, but the 09:00
 timer had never been exercised and the health probe was crying wolf. Both gates
 are now proven. The 09:00 report routes real stories to three indices.
 
-Stage 5 — intraday agent architecture — **COMPLETE locally on 2026-12-03.**
-The dry-run skeleton has one process, `asyncio`, one in-process event bus,
-SQLite as the durable boundary, 22 addressable agents, latency at every hop and
-cache-only replay. NIFTY, BANKNIFTY and FINNIFTY are active on the decision
-path. SENSEX is shadow. No broker call, live order or LLM provider exists. CI
-status is recorded below.
+Stage 5 — intraday agent architecture — **COMPLETE on 2026-12-03.** The dry-run
+skeleton has one process, `asyncio`, one in-process event bus, SQLite as the
+durable boundary, 22 addressable agents, latency at every hop and cache-only
+replay. NIFTY, BANKNIFTY and FINNIFTY are active on the decision path. SENSEX is
+shadow. No broker call, live order or LLM provider exists. CI is recorded in
+the Stage 5 section.
+
+Stage 6 — central monitoring, collapse and portfolio risk — **complete locally
+on 2026-12-03.** Central now collapses same-sign proposals by `driver_key`,
+rejects opposite-sign conflicts, applies an independent portfolio veto and
+records intercepted orders before Place Trade. Health, recovery and the
+per-agent ledger are in place. The process still has exactly 22 agents.
 
 ---
 
@@ -76,6 +82,10 @@ requested count. That is a reason to page by cursor, not a reason to distrust
 | 3 Dec 2026 | Stage 5 sentiment uses the deterministic cached lexicon. No LLM provider is built in this stage. |
 | 3 Dec 2026 | Stage 5 Central is a clearance gate only. Collapse and the performance ledger remain Stage 6. |
 | 3 Dec 2026 | Stage 5 replay reads stored outputs by content key. It never calls a classifier, model or broker. |
+| 3 Dec 2026 | Stage 6 collapse groups by `driver_key`. Same sign becomes one bet at single-trade size; opposite sign rejects all. |
+| 3 Dec 2026 | A portfolio veto before Place Trade writes an intercepted order row and no ExecutionReport. |
+| 3 Dec 2026 | The health monitor alerts and halts, never rewrites logic or risk limits. SLOW never reconnects; CLOSED enters recovery. |
+| 3 Dec 2026 | Ledger outcomes are labelled `fixture` or `dry_run` only. No live P and L is claimed. |
 
 ---
 
@@ -604,9 +614,10 @@ md5 md    41e0ca41ba501310b32da9701b57f9ff
 
 ## Stage 5 — intraday agent architecture
 
-**Status: complete locally on 2026-12-03.** This is the structure and authority
-skeleton only. It does not authorise a forward test, a live order, an LLM
-provider or a broker call. No Stage 6, 7, 8, 9 or 10 work was started.
+**Status: complete on 2026-12-03.** At Stage 5 completion this was the structure
+and authority skeleton only. It did not authorise a forward test, a live order,
+an LLM provider or a broker call. At that point no Stage 6, 7, 8, 9 or 10 work
+had been started. Stage 6 is recorded below.
 
 ### What was built
 
@@ -776,6 +787,165 @@ build the performance ledger. Nothing from Stage 6 has been started.
 
 ---
 
+## Stage 6 — central monitoring, collapse and portfolio risk
+
+**Status: complete locally on 2026-12-03.** This extends the one existing
+`central.central_main` agent. The registry still contains exactly 22 agents. No
+broker call, live order, LLM provider, Stage 7, 8, 9 or 10 work was started.
+
+### What was built
+
+`src/app/agents/central.py` now groups incoming `IndexDecision` rows by
+`driver_key`. Two or more same-sign proposals become one bet. The survivor is
+chosen by the highest fixture-supplied `liquidity x sensitivity`, with
+instrument and decision id as deterministic tie-breaks. It is sized at the
+single-trade size, never the sum. Every suppressed proposal is recorded with
+`COLLAPSED_INTO:<survivor_decision_id>` and `PortfolioClearance.collapse_with`
+is populated. Opposite signs on the same driver reject all proposals with
+`COLLAPSE_CONFLICT`.
+
+`src/app/riskbook.py` is the independent portfolio veto. It enforces
+`max_concurrent_positions`, `max_positions_per_cluster`, `max_trades_per_day`,
+`daily_loss_halt_pct`, consecutive loss and reject halts, the premium cap and
+down-only resizing. Central runs it before Place Trade. A blocked proposal is
+written to `intercepted_orders` as `rejected` with reason codes and a UTC
+timestamp. No `ExecutionReport` is created for that proposal.
+
+`src/app/monitor.py` reuses `HealthStatus.OK`, `SLOW` and `CLOSED` from Stage 4.
+SLOW warns and never reconnects. CLOSED calls `begin_recovery()`, which halts
+entries and keeps exit handling alive. The monitor checks the 22-agent
+registry, the event bus, stored contract validity, latency freshness, the LSEG
+status and a local `DryRunBrokerStub`. The stub has no network client and its
+order method raises. Stale latency uses `news.max_signal_age_s` from config,
+120 seconds, rather than a new threshold.
+
+`src/app/ledger.py`, the new SQLite tables and `scripts/central_runner.py`
+persist proposals, approvals, rejections, veto reason codes, collapse
+outcomes, latency and outcome labels. Realised outcomes are accepted only with
+`fixture` or `dry_run` labels. There is no live P and L path.
+
+The Stage 5 live LSEG boundary still emits nifty-only stories with empty
+metadata. Stage 6 uses synthetic and fixture input for every gate. No live
+multi-index collapse is claimed.
+
+### Verification, 2026-12-03 15:29 IST
+
+`python -m pytest -q --basetemp=.pytest-tmp`:
+
+```text
+........................................................................ [ 36%]
+........................................................................ [ 73%]
+...................................................                      [100%]
+195 passed, 6 warnings in 6.53s
+```
+
+`python -m ruff check .`:
+
+```text
+All checks passed!
+```
+
+`python scripts/central_runner.py --self-test`:
+
+```text
+agents  22
+session sess-2717703ae279e8c8
+collapse_suppressed 2
+collapse_survivors  3
+collapse_final_size 2
+collapse_single_trade_size 2
+execution_reports_collapse 1
+conflict_rejected 2
+conflict_reason COLLAPSE_CONFLICT
+limit_intercepted 3
+limit_reason INDEX_REJECT,INVALID_SIZE,MAX_POSITIONS
+limit_execution_reports_before 3
+limit_execution_reports_after 3
+health_lseg closed state RECOVERY
+entries_allowed False exit_handling True
+exit_path EXIT_BYPASS_APPROVAL
+```
+
+The limit fixture already has two open dry-run positions at
+`max_concurrent_positions=2`. It also produces `INDEX_REJECT` and
+`INVALID_SIZE` because the Main Index Agent reduces a blocked proposal to zero
+lots. `MAX_POSITIONS` is the independent central reason, and the execution
+report count is unchanged across the blocked proposal.
+
+`python scripts/central_runner.py --ledger --days 7`:
+
+```text
+window_days 7
+rows 11
+agent_name proposals approvals rejections vetoes collapses avg_latency_ms realised_pnl outcome_labels
+banknifty.decision 0 0 1 0 0 0.022 0.0 -
+banknifty.main_index 0 3 1 0 0 0.057 0.0 dry_run
+banknifty.position_calculation 4 0 0 0 0 0.04 0.0 -
+central.central_main 0 3 0 13 16 0.121 0.0 -
+finnifty.decision 0 0 1 0 0 0.019 0.0 -
+finnifty.main_index 0 3 1 0 0 0.022 0.0 -
+finnifty.position_calculation 4 0 0 0 0 0.033 0.0 -
+nifty.decision 0 0 2 0 0 0.021 0.0 -
+nifty.main_index 0 3 5 0 0 0.021 0.0 -
+nifty.position_calculation 8 0 0 0 0 0.048 0.0 -
+place_trade.place_trade 0 0 13 0 8 0.026 0.0 -
+```
+
+Tests cover three-proposal collapse, opposite-sign conflict, down-only resize,
+portfolio veto, intercepted order log with no ExecutionReport, health
+classification, halt on CLOSED, exit survival, stale latency, invalid contract,
+the seven-day ledger summary and a live outcome label rejection.
+
+CI: pending the first push of this work. The run URL will be recorded here
+after the push completes.
+
+### Exact deviations from the Stage 6 prompt
+
+1. **No live multi-index collapse is demonstrated.** The LSEG poll still emits
+   nifty-only stories with empty metadata. Stage 6 gates use synthetic stories
+   and explicit fixtures. Stage 4 enrichment remains a carry-forward item.
+2. **Liquidity and signal sensitivity are fixture values.** The survivor is
+   chosen by `liquidity x sensitivity`, not by broker depth or a live option
+   chain. The broker supplies that data in a later stage.
+3. **Sign comes from upstream direction in the orchestrator.** Injected
+   fixture candidates carry an explicit `sign`. The live synthetic path derives
+   it from the weighted `StorySentiment` direction for the driver.
+4. **The health monitor is an observer, not a control rewrite.** It alerts and
+   calls `halt()` or `begin_recovery()`. It does not reconnect a slow LSEG
+   session, change risk limits or add new trading logic.
+5. **Recovery has no automatic resume.** CLOSED enters `RECOVERY` and blocks
+   `activate()`. Reopening still needs explicit reconciliation through
+   `mark_flat()`, and the health route does not clear `halted` by itself.
+6. **Latency staleness uses 120 seconds.** This is `news.max_signal_age_s`
+   reused as the freshness threshold. No new Stage 6 config field was added.
+7. **Intercepted order ids are session-scoped.** The Stage 5 dry-run execution
+   id remains content-addressed and can repeat across sessions. Stage 6 adds
+   `session_id` to the intercepted id so repeated self-tests cannot collide on
+   the global primary key.
+
+### Known limitations
+
+1. No broker health beyond a local stub. No fill, position or P and L feed
+   exists, so all outcomes are labelled `fixture` or `dry_run`.
+2. Collapse confidence inherits the lexicon classifier. One story still cannot
+   support a decision because the Stage 5 thin-evidence gate remains in force.
+3. The ledger shows activity by agent. It does not yet attribute P and L to a
+   specific contribution weight inside a collapsed group.
+4. The monitor checks latency freshness, not a full latency distribution or a
+   per-hop service-level target.
+5. Alerts are stored in SQLite. No external notification channel exists.
+6. No Stage 7 index sequencing, Stage 8 backtest, Stage 9 paper run or Stage 10
+   live path was built.
+
+### Exact next step
+
+Stage 7 begins only on a new instruction. Before any forward test, the live
+LSEG boundary must be enriched through Stage 4 routing so three active groups
+can produce real multi-index drivers. The ledger also needs real broker fills
+before any outcome may be labelled live.
+
+---
+
 ## Findings that change later stages
 
 | # | Finding | Consequence |
@@ -797,6 +967,8 @@ build the performance ledger. Nothing from Stage 6 has been started.
 | 15 | **The LSEG expired-options article is not a data route for this project.** It reconstructs OPRA US monthly third-Friday RICs and validates them with daily `get_historical_price_summaries` calls. It does not cover Indian weekly/monthly index options, and the notebook's datasets are processed US strategy spreadsheets. | No change to Stage 5 or Stage 8. LSEG stays news and prices; NSE bhavcopy stays daily options; intraday history is cached forward. Full note in `docs/MARKET-DATA.md` 3.5. |
 | 16 | **`created_at` is evidence, not cache content.** Including it in `canonical_json(inputs)` makes every downstream hop a cache miss because each contract carries a new UTC instant. | Stage 5 strips `created_at` recursively before hashing. Replay keys stay stable. |
 | 17 | **A dry-run execution report cannot prove flatness.** `filled_qty=0` and `broker_order_id=NONE` are deliberately not positions. | Recovery uses the open-session rows and an explicit `mark_flat()` gate. A real broker adapter must add position reconciliation later. |
+| 18 | **A content-addressed order id can collide across sessions.** Cache hits reuse the same decision content, so a globally unique intercepted id built only from content is silently skipped on the next run. | Stage 6 intercepted ids include `session_id`. Execution ids remain Stage 5 content ids and are not evidence of a broker order. |
+| 19 | **A single story cannot reach central.** Stage 5's thin-evidence gate requires five stories before a decision can propose. | Stage 6 fixtures supply five stories per index to exercise collapse, conflict and ledger paths. |
 
 ---
 
@@ -807,16 +979,16 @@ build the performance ledger. Nothing from Stage 6 has been started.
 Stages 3, 4 and 5 are complete. Stage 5 CI is green on
 `56f7f36084a9a675f9cda2a016f13abad2195947`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
-The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
-blocker. Check that
-`session.log` contains `premarket.armed override=false` and `premarket.written`
-for the session's trade date, and record it here.
+Stage 6 CI is pending the first push and will be recorded in the Stage 6
+section. The live 09:00 firing on 2026-12-04 is a confirmation to observe, not
+a blocker. Check that `session.log` contains `premarket.armed override=false`
+and `premarket.written` for the session's trade date, and record it here.
 
-### Stage 5, next
+### Stage 6, next
 
-Stage 5 is complete. The 22-agent skeleton runs in one process with
-`asyncio`, an in-process queue, SQLite as the durable boundary and latency at
-every hop. Stage 6 is next only on a new instruction.
+Stage 6 is complete locally. Central collapse, the independent portfolio veto,
+intercepted orders, health monitoring, safe recovery and the seven-day ledger
+all have passing tests. Stage 7 is next only on a new instruction.
 
 ### Awaiting user decision, unchanged
 
@@ -835,17 +1007,19 @@ every hop. Stage 6 is next only on a new instruction.
 
 ## Last successful test
 
-**2026-12-03, 14:59 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 185
-passed, 6 warnings in 13.93s. `python -m ruff check .` passed. The Stage 5
-self-test produced a `TradeProposal` and an `IndexDecision` with 24 UTC latency
-records. Two Stage 5 replays of `sess-4267f74a9c939285` were byte-identical.
-The previous local run was 128 passed at 12:30 IST.
+**2026-12-03, 15:29 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 195
+passed, 6 warnings in 6.53s. `python -m ruff check .` passed. The Stage 6
+self-test collapsed three same-sign proposals into one execution report,
+rejected two opposite-sign fixtures, intercepted a limit breach without a new
+ExecutionReport, and kept exit handling alive after a CLOSED session. The
+seven-day ledger printed 11 per-agent rows. The previous local run was 185
+passed after Stage 5.
 
 ---
 
 ## Exact next step
 
-**Stage 6, only on the next instruction.** Collapse correlated proposals and
-build the performance ledger. Stage 5 is complete and no Stage 6 code was
-started. Before a forward test, the live LSEG boundary must be enriched through
-Stage 4 routing, and the LLM sentiment decision must be made on measured data.
+**Stage 7, only on the next instruction.** Before any forward test, wire Stage
+4 enrichment into the live LSEG boundary so the three active groups produce
+real multi-index drivers. The ledger needs real broker fills before any outcome
+may be labelled live. No Stage 7, 8, 9 or 10 code was started.

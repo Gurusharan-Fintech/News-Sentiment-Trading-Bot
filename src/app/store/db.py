@@ -438,6 +438,13 @@ class Database:
             "SELECT * FROM latency_records WHERE session_id = ? ORDER BY id", (session_id,)
         )
 
+    def latency_between(self, start: datetime, end: datetime) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM latency_records WHERE created_at >= ? AND created_at < ?"
+            " ORDER BY created_at, id",
+            (start.isoformat(), end.isoformat()),
+        )
+
     def save_execution_report(
         self,
         session_id: str,
@@ -520,3 +527,236 @@ class Database:
             "SELECT * FROM recovery_state WHERE session_id = ?", (session_id,)
         )
         return rows[0] if rows else None
+
+    # -- Stage 6: collapse, veto, health and ledger ----------------------
+
+    def save_collapse_record(
+        self,
+        session_id: str,
+        *,
+        driver_key: str,
+        survivor_decision_id: str,
+        suppressed_decision_id: str,
+        reason_code: str,
+        created_at: datetime,
+    ) -> None:
+        """Record one proposal suppressed by collapse. No order is implied."""
+        self._write(
+            "INSERT INTO collapse_records"
+            " (session_id, driver_key, survivor_decision_id, suppressed_decision_id,"
+            "  reason_code, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                driver_key,
+                survivor_decision_id,
+                suppressed_decision_id,
+                reason_code,
+                created_at.isoformat(),
+            ),
+        )
+
+    def collapse_records_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM collapse_records WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        )
+
+    def save_portfolio_limit_decision(
+        self,
+        session_id: str,
+        *,
+        decision_id: str,
+        cleared: bool,
+        reason_codes: Sequence[str],
+        size_multiplier: float,
+        created_at: datetime,
+    ) -> None:
+        """Record the independent central portfolio veto."""
+        payload = json.dumps(sorted(reason_codes), separators=(",", ":"))
+        self._write(
+            "INSERT INTO portfolio_limit_decisions"
+            " (session_id, decision_id, cleared, reason_codes_json, size_multiplier, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                decision_id,
+                int(cleared),
+                payload,
+                round(size_multiplier, 4),
+                created_at.isoformat(),
+            ),
+        )
+
+    def portfolio_limit_decisions_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM portfolio_limit_decisions WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        )
+
+    def save_intercepted_order(
+        self,
+        session_id: str,
+        *,
+        client_order_id: str,
+        decision_id: str,
+        proposal_id: str,
+        state: str,
+        reason_codes: Sequence[str],
+        created_at: datetime,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Record a proposal stopped before Place Trade. This is not an order."""
+        reasons = json.dumps(sorted(reason_codes), separators=(",", ":"))
+        details = json.dumps(metadata or {}, sort_keys=True, separators=(",", ":"))
+        self._write(
+            "INSERT INTO intercepted_orders"
+            " (client_order_id, session_id, decision_id, proposal_id, state,"
+            "  reason_codes_json, created_at, metadata_json)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(client_order_id) DO NOTHING",
+            (
+                client_order_id,
+                session_id,
+                decision_id,
+                proposal_id,
+                state,
+                reasons,
+                created_at.isoformat(),
+                details,
+            ),
+        )
+
+    def intercepted_orders_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM intercepted_orders WHERE session_id = ? ORDER BY created_at,"
+            " client_order_id",
+            (session_id,),
+        )
+
+    def save_health_event(
+        self,
+        session_id: str,
+        *,
+        component: str,
+        status: str,
+        detail: str,
+        created_at: datetime,
+        latency_ms: float = 0.0,
+    ) -> None:
+        self._write(
+            "INSERT INTO health_events"
+            " (session_id, component, status, latency_ms, detail, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                component,
+                status,
+                round(latency_ms, 3),
+                detail,
+                created_at.isoformat(),
+            ),
+        )
+
+    def health_events_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM health_events WHERE session_id = ? ORDER BY id", (session_id,)
+        )
+
+    def save_alert(
+        self,
+        session_id: str,
+        *,
+        severity: str,
+        reason_code: str,
+        message: str,
+        created_at: datetime,
+    ) -> None:
+        self._write(
+            "INSERT INTO alerts"
+            " (session_id, severity, reason_code, message, created_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (session_id, severity, reason_code, message, created_at.isoformat()),
+        )
+
+    def alerts_for(self, session_id: str) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM alerts WHERE session_id = ? ORDER BY id", (session_id,)
+        )
+
+    def save_ledger_event(
+        self,
+        session_id: str,
+        *,
+        agent_name: str,
+        event_type: str,
+        created_at: datetime,
+        decision_id: str = "",
+        proposal_id: str = "",
+        index_name: str = "",
+        driver_key: str = "",
+        reason_codes: Sequence[str] = (),
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        reasons = json.dumps(sorted(reason_codes), separators=(",", ":"))
+        details = json.dumps(metadata or {}, sort_keys=True, separators=(",", ":"))
+        self._write(
+            "INSERT INTO ledger_events"
+            " (session_id, agent_name, event_type, decision_id, proposal_id, index_name,"
+            "  driver_key, reason_codes_json, metadata_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                agent_name,
+                event_type,
+                decision_id,
+                proposal_id,
+                index_name,
+                driver_key,
+                reasons,
+                details,
+                created_at.isoformat(),
+            ),
+        )
+
+    def ledger_events_between(self, start: datetime, end: datetime) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM ledger_events WHERE created_at >= ? AND created_at < ?"
+            " ORDER BY created_at, id",
+            (start.isoformat(), end.isoformat()),
+        )
+
+    def save_ledger_outcome(
+        self,
+        session_id: str,
+        *,
+        decision_id: str,
+        realised_pnl: float,
+        outcome_source: str,
+        outcome_label: str,
+        created_at: datetime,
+    ) -> None:
+        """Persist a labelled outcome. Only fixture and dry_run labels are valid."""
+        allowed = {"fixture", "dry_run"}
+        if outcome_label not in allowed or outcome_source not in allowed:
+            raise ValueError("outcome must be labelled fixture or dry_run, never live")
+        self._write(
+            "INSERT INTO ledger_outcomes"
+            " (session_id, decision_id, realised_pnl, outcome_source, outcome_label, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                session_id,
+                decision_id,
+                round(realised_pnl, 4),
+                outcome_source,
+                outcome_label,
+                created_at.isoformat(),
+            ),
+        )
+
+    def ledger_outcomes_between(self, start: datetime, end: datetime) -> list[sqlite3.Row]:
+        return self._rows(
+            "SELECT * FROM ledger_outcomes WHERE created_at >= ? AND created_at < ?"
+            " ORDER BY created_at, id",
+            (start.isoformat(), end.isoformat()),
+        )

@@ -1,15 +1,16 @@
-"""Stage 5 intraday skeleton: one process, one bus, twenty-two agents.
+"""Intraday orchestration: one process, one bus, twenty-two agents.
 
 The external news boundary is a 20 second poll because LSEG has no push feed.
 Inside the process every hand-off is an asyncio event. SQLite is the durable
-boundary: agent outputs, latency, execution reports and recovery state are all
-written before the next hop is taken.
+boundary: agent outputs, latency, execution reports, collapse records, health
+events and the ledger are written before the next hop is taken.
 
-This stage builds structure and authority, not strategy quality. It is dry run
-only. There is no broker call and no live order anywhere in this module.
+Stage 6 adds central collapse, the independent portfolio veto, interception
+before Place Trade, and the performance ledger. It remains dry run. There is no
+broker call and no live order anywhere in this module.
 
-What this module does not do: it does not tune sentiment, collapse correlated
-drivers, keep a performance ledger or place an order.
+What this module does not do: it does not tune sentiment, build an LLM provider,
+change risk limits or place a real order.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from typing import Any, Protocol
 
 import structlog
 
-from .agents.base import BaseAgent, canonical_json, contract_id
+from .agents.base import BaseAgent, canonical_json, content_key, contract_id
 from .agents.calculation import CalculationAgent, ChainFixture, OptionQuote
 from .agents.central import CentralAgent
 from .agents.decision import DecisionAgent
@@ -33,6 +34,8 @@ from .agents.sentiment import SentimentAgent
 from .clock import now_utc, to_utc
 from .eventbus import BusEvent, EventBus
 from .latency import LatencyRecorder
+from .ledger import Ledger
+from .monitor import CentralMonitor, DryRunBrokerStub
 from .news.sentiment import LexiconClassifier
 
 log = structlog.get_logger(__name__)
@@ -161,7 +164,10 @@ def config_digest(config: Any) -> str:
 def build_registry(config: Any) -> AgentRegistry:
     """Instantiate exactly twenty-two logical agents."""
     classifier = LexiconClassifier()
-    agents: dict[str, BaseAgent] = {"central.central_main": CentralAgent()}
+    central_limits = config.risk.limits.model_dump(mode="json")
+    agents: dict[str, BaseAgent] = {
+        "central.central_main": CentralAgent(limits=central_limits)
+    }
     for index in ALL_INDICES:
         spec = config.indices[index]
         agents[f"{index}.sentiment"] = SentimentAgent(f"{index}.sentiment", classifier)
@@ -206,6 +212,14 @@ class IntradaySession:
         self.registry = build_registry(config)
         self.bus = EventBus(self.session_id, now_fn=now_fn)
         self.latency = LatencyRecorder(db, self.session_id, now_fn=now_fn)
+        self.ledger = Ledger(db, now_fn=now_fn)
+        self.monitor = CentralMonitor(
+            self,
+            db,
+            now_fn=now_fn,
+            stale_latency_s=int(config.news.max_signal_age_s),
+            broker_stub=DryRunBrokerStub(),
+        )
         self.chain_fixtures = chain_fixtures or {name: default_chain(name) for name in ALL_INDICES}
         self.state = "NO_TRADE"
         self.entries_allowed = False
@@ -248,6 +262,17 @@ class IntradaySession:
         self.exit_handling = True
         self._save_state(self.state, reason, entries_allowed=False)
         log.error("intraday.halted", reason=reason, session_id=self.session_id)
+
+    def begin_recovery(self, reason: str) -> None:
+        """Enter the recovery path while keeping exit handling available."""
+        started = to_utc(self.now_fn())
+        self.halted = True
+        self.state = "RECOVERY"
+        self.entries_allowed = False
+        self.exit_handling = True
+        self._save_state(self.state, reason, entries_allowed=False)
+        self.latency.record("recovery", started, metadata={"reason": reason})
+        log.error("intraday.recovery", reason=reason, session_id=self.session_id)
 
     def recover(self) -> bool:
         """If an interrupted session exists, enter recovery and stay flat-gated."""
@@ -338,12 +363,19 @@ class IntradaySession:
                 self.halt(f"UNHANDLED_EXCEPTION:{type(exc).__name__}:{exc}")
                 return self.results
 
+        candidates: list[dict[str, Any]] = []
         for (index, driver_key), items in sorted(self._pending.items()):
             try:
-                await self._run_chain(index, driver_key, items)
+                candidate = await self._run_chain(index, driver_key, items)
+                if candidate is not None:
+                    candidates.append(candidate)
             except Exception as exc:  # noqa: BLE001 - fail closed on any exception
                 self.halt(f"UNHANDLED_EXCEPTION:{type(exc).__name__}:{exc}")
                 break
+        try:
+            await self._resolve_central(candidates)
+        except Exception as exc:  # noqa: BLE001 - fail closed on any exception
+            self.halt(f"UNHANDLED_EXCEPTION:{type(exc).__name__}:{exc}")
         self._pending.clear()
         return self.results
 
@@ -382,7 +414,7 @@ class IntradaySession:
 
     async def _run_chain(
         self, index: str, driver_key: str, items: list[tuple[dict[str, Any], dict[str, Any]]]
-    ) -> None:
+    ) -> dict[str, Any] | None:
         signals = [item for item, _ in items]
         as_of = to_utc(self.now_fn()).isoformat()
         sentiment = self.registry.agents[f"{index}.sentiment"]
@@ -431,7 +463,19 @@ class IntradaySession:
             f"{index}.risk_analysis",
             {"cluster_id": cluster_id, "cluster": cluster_data, "context": context},
         )
-        await self._publish("risk", risk.to_dict(), "bus.risk")
+        risk_data = risk.to_dict()
+        await self._publish("risk", risk_data, "bus.risk")
+        if risk_data["verdict"] != "pass":
+            self.ledger.record_event(
+                self.session_id,
+                agent_name=f"{index}.risk_analysis",
+                event_type="veto",
+                decision_id=cluster_id,
+                driver_key=driver_key,
+                index_name=index,
+                reason_codes=tuple(risk_data["reason_codes"]),
+                created_at=to_utc(self.now_fn()),
+            )
 
         decision, _ = self._agent(
             f"{index}.decision",
@@ -444,7 +488,19 @@ class IntradaySession:
                 "max_signal_age_s": int(self.config.news.max_signal_age_s),
             },
         )
-        await self._publish("decision", decision.to_dict(), "bus.decision")
+        decision_data = decision.to_dict()
+        await self._publish("decision", decision_data, "bus.decision")
+        if not decision_data["proceed"]:
+            self.ledger.record_event(
+                self.session_id,
+                agent_name=f"{index}.decision",
+                event_type="rejection",
+                decision_id=cluster_id,
+                driver_key=driver_key,
+                index_name=index,
+                reason_codes=tuple(decision_data["gates_failed"]),
+                created_at=to_utc(self.now_fn()),
+            )
 
         proposal, _ = self._agent(
             f"{index}.position_calculation",
@@ -456,7 +512,18 @@ class IntradaySession:
                 "config": self._config_payload(),
             },
         )
-        await self._publish("proposal", proposal.to_dict(), "bus.proposal")
+        proposal_data = proposal.to_dict()
+        await self._publish("proposal", proposal_data, "bus.proposal")
+        self.ledger.record_event(
+            self.session_id,
+            agent_name=f"{index}.position_calculation",
+            event_type="proposal",
+            decision_id=contract_id(proposal_data),
+            proposal_id=contract_id(proposal_data),
+            driver_key=driver_key,
+            index_name=index,
+            created_at=to_utc(self.now_fn()),
+        )
 
         index_decision, _ = self._agent(
             f"{index}.main_index",
@@ -469,51 +536,204 @@ class IntradaySession:
         main_agent = self.registry.agents[f"{index}.main_index"]
         assert isinstance(main_agent, IndexMainAgent)
         main_agent.record(index_decision)
-        await self._publish("index_decision", index_decision.to_dict(), "bus.index_decision")
-
-        clearance, _ = self._agent(
-            "central.central_main",
-            {
-                "decision": index_decision.to_dict(),
-                "proposal": proposal.to_dict(),
-                "portfolio_context": self._portfolio_context(),
-            },
+        index_data = index_decision.to_dict()
+        await self._publish("index_decision", index_data, "bus.index_decision")
+        self.ledger.record_event(
+            self.session_id,
+            agent_name=f"{index}.main_index",
+            event_type="approval" if index_data["verdict"] != "reject" else "rejection",
+            decision_id=contract_id(index_data),
+            proposal_id=contract_id(proposal_data),
+            driver_key=driver_key,
+            index_name=index,
+            reason_codes=tuple(index_data["reason_codes"]),
+            created_at=to_utc(self.now_fn()),
         )
-        await self._publish("clearance", clearance.to_dict(), "bus.clearance")
 
-        execution, _ = self._agent(
-            "place_trade.place_trade",
-            {
-                "clearance": clearance.to_dict(),
-                "index_decision": index_decision.to_dict(),
-                "proposal": proposal.to_dict(),
-            },
+        direction_total = sum(
+            int(item.get("direction", 0)) * float(item.get("weight", 1.0)) for item in signals
         )
-        report = execution.to_dict()
-        if not self.replay_mode:
-            self.db.save_execution_report(
-                self.session_id,
-                client_order_id=report["client_order_id"],
-                broker_order_id=report["broker_order_id"],
-                state=report["state"],
-                filled_qty=report["filled_qty"],
-                avg_price=report["avg_price"],
-                slippage=report["slippage"],
-                created_at=execution.created_at,
-            )
-        await self._publish("execution", report, "bus.execution")
+        sign = 1 if direction_total > 0 else -1 if direction_total < 0 else 0
+        liquidity = 1.0 / (float(proposal_data.get("expected_slippage", 0.01)) + 0.01)
+        sensitivity = abs(float(proposal_data.get("delta_target", 0.0)))
 
         self.results.extend(
             [
                 {"output_type": "ClusterSignal", "output": cluster_data},
-                {"output_type": "RiskAssessment", "output": risk.to_dict()},
-                {"output_type": "OpportunityDecision", "output": decision.to_dict()},
-                {"output_type": "TradeProposal", "output": proposal.to_dict()},
-                {"output_type": "IndexDecision", "output": index_decision.to_dict()},
-                {"output_type": "PortfolioClearance", "output": clearance.to_dict()},
-                {"output_type": "ExecutionReport", "output": report},
+                {"output_type": "RiskAssessment", "output": risk_data},
+                {"output_type": "OpportunityDecision", "output": decision_data},
+                {"output_type": "TradeProposal", "output": proposal_data},
+                {"output_type": "IndexDecision", "output": index_data},
             ]
         )
+        return {
+            "index": index,
+            "driver_key": driver_key,
+            "sign": sign,
+            "liquidity": liquidity,
+            "sensitivity": sensitivity,
+            "decision": index_data,
+            "proposal": proposal_data,
+            "risk": risk_data,
+            "decision_contract": decision_data,
+            "cluster": cluster_data,
+            "decision_id": contract_id(index_data),
+        }
+
+    async def _resolve_central(self, candidates: list[dict[str, Any]]) -> None:
+        """Collapse candidates, clear what survives, intercept everything else."""
+        if not candidates:
+            return
+        central = self.registry.agents["central.central_main"]
+        assert isinstance(central, CentralAgent)
+        created = to_utc(self.now_fn())
+        outcome = central.collapse(candidates, created)
+
+        if not self.replay_mode:
+            for suppressed in outcome.suppressed:
+                self.db.save_collapse_record(
+                    self.session_id,
+                    driver_key=suppressed.driver_key,
+                    survivor_decision_id=suppressed.survivor_decision_id,
+                    suppressed_decision_id=suppressed.decision_id,
+                    reason_code=suppressed.reason_code,
+                    created_at=created,
+                )
+                self.ledger.record_event(
+                    self.session_id,
+                    agent_name="central.central_main",
+                    event_type="collapse",
+                    decision_id=suppressed.decision_id,
+                    driver_key=suppressed.driver_key,
+                    reason_codes=(suppressed.reason_code,),
+                    created_at=created,
+                )
+
+        for candidate in sorted(
+            candidates,
+            key=lambda item: (str(item["driver_key"]), str(item["index"]), str(item["decision_id"])),
+        ):
+            decision_id = str(candidate["decision_id"])
+            inputs = {
+                "decision": candidate["decision"],
+                "proposal": candidate["proposal"],
+                "portfolio_context": self._portfolio_context(),
+                "driver_key": candidate["driver_key"],
+                "sign": candidate["sign"],
+                "liquidity": candidate["liquidity"],
+                "sensitivity": candidate["sensitivity"],
+                "collapse": outcome.to_dict(),
+            }
+            clearance, _ = self._agent("central.central_main", inputs)
+            clearance_data = clearance.to_dict()
+            await self._publish("clearance", clearance_data, "bus.clearance")
+            reasons = tuple(
+                str(code)
+                for code in clearance_data["portfolio_context"].get("veto_reason_codes", [])
+            )
+            moment = to_utc(self.now_fn())
+
+            if not self.replay_mode:
+                self.db.save_portfolio_limit_decision(
+                    self.session_id,
+                    decision_id=decision_id,
+                    cleared=clearance.cleared,
+                    reason_codes=reasons,
+                    size_multiplier=clearance.resize_factor,
+                    created_at=moment,
+                )
+                self.ledger.record_event(
+                    self.session_id,
+                    agent_name="central.central_main",
+                    event_type="approval" if clearance.cleared else "veto",
+                    decision_id=decision_id,
+                    proposal_id=str(candidate["proposal"].get("instrument", "")),
+                    driver_key=str(candidate["driver_key"]),
+                    index_name=str(candidate["index"]),
+                    reason_codes=reasons,
+                    created_at=moment,
+                )
+            self.results.append(
+                {"output_type": "PortfolioClearance", "output": clearance_data}
+            )
+
+            if clearance.cleared:
+                execution, _ = self._agent(
+                    "place_trade.place_trade",
+                    {
+                        "clearance": clearance_data,
+                        "index_decision": candidate["decision"],
+                        "proposal": candidate["proposal"],
+                    },
+                )
+                report = execution.to_dict()
+                if not self.replay_mode:
+                    self.db.save_execution_report(
+                        self.session_id,
+                        client_order_id=report["client_order_id"],
+                        broker_order_id=report["broker_order_id"],
+                        state=report["state"],
+                        filled_qty=report["filled_qty"],
+                        avg_price=report["avg_price"],
+                        slippage=report["slippage"],
+                        created_at=execution.created_at,
+                    )
+                    self.ledger.record_outcome(
+                        self.session_id,
+                        decision_id=decision_id,
+                        realised_pnl=0.0,
+                        outcome_source="dry_run",
+                        outcome_label="dry_run",
+                        created_at=moment,
+                    )
+                await self._publish("execution", report, "bus.execution")
+                self.results.append({"output_type": "ExecutionReport", "output": report})
+                continue
+
+            client_id = "blocked-" + content_key(
+                central.prompt_version, central.model_id,
+                {
+                    "session_id": self.session_id,
+                    "decision": candidate["decision"],
+                    "reasons": reasons,
+                },
+            )[:24]
+            intercepted = {
+                "client_order_id": client_id,
+                "decision_id": decision_id,
+                "index": candidate["index"],
+                "state": "rejected",
+                "reason_codes": list(reasons),
+                "created_at": moment.isoformat(),
+                "execution_report": None,
+            }
+            if not self.replay_mode:
+                self.db.save_intercepted_order(
+                    self.session_id,
+                    client_order_id=client_id,
+                    decision_id=decision_id,
+                    proposal_id=str(candidate["proposal"].get("instrument", "")),
+                    state="rejected",
+                    reason_codes=reasons,
+                    created_at=moment,
+                    metadata={"index": candidate["index"], "order_placed": False},
+                )
+                self.ledger.record_event(
+                    self.session_id,
+                    agent_name="place_trade.place_trade",
+                    event_type="rejection",
+                    decision_id=decision_id,
+                    driver_key=str(candidate["driver_key"]),
+                    index_name=str(candidate["index"]),
+                    reason_codes=reasons,
+                    created_at=moment,
+                )
+                self.latency.record(
+                    "central.intercepted_order", moment,
+                    metadata={"decision_id": decision_id, "order_placed": False},
+                )
+            await self._publish("intercepted_order", intercepted, "bus.intercepted_order")
+            self.results.append({"output_type": "InterceptedOrder", "output": intercepted})
 
     def _agent(self, address: str, inputs: dict[str, Any]) -> tuple[Any, bool]:
         agent = self.registry.agents[address]
