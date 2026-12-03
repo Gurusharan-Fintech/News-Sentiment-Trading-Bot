@@ -1,0 +1,30 @@
+# Secrets. .env holds the LSEG key and the Dhan tokens. Never tracked.
+.env
+.env.*
+!.env.example
+
+# Databases and caches. The DB is regenerated, the cache is disposable.
+*.db*
+data/db/*
+!data/db/.gitkeep
+data/cache/*
+!data/cache/.gitkeep
+
+# Logs. heartbeat.log is proof the scheduler fired, not source.
+logs/*
+!logs/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
