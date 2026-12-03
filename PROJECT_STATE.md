@@ -2,7 +2,7 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-03 15:29 IST (2026-12-03T09:59:09Z). Computed, not
+Last updated: 2026-12-03 15:31 IST (2026-12-03T10:01:54Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 6 central monitoring session.
@@ -896,8 +896,9 @@ portfolio veto, intercepted order log with no ExecutionReport, health
 classification, halt on CLOSED, exit survival, stale latency, invalid contract,
 the seven-day ledger summary and a live outcome label rejection.
 
-CI: pending the first push of this work. The run URL will be recorded here
-after the push completes.
+CI: green on commit `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`.
+Run: https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47081723150
+A documentation-only follow-up commit records this URL.
 
 ### Exact deviations from the Stage 6 prompt
 
@@ -979,10 +980,11 @@ before any outcome may be labelled live.
 Stages 3, 4 and 5 are complete. Stage 5 CI is green on
 `56f7f36084a9a675f9cda2a016f13abad2195947`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
-Stage 6 CI is pending the first push and will be recorded in the Stage 6
-section. The live 09:00 firing on 2026-12-04 is a confirmation to observe, not
-a blocker. Check that `session.log` contains `premarket.armed override=false`
-and `premarket.written` for the session's trade date, and record it here.
+Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47081723150
+The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
+blocker. Check that `session.log` contains `premarket.armed override=false` and
+`premarket.written` for the session's trade date, and record it here.
 
 ### Stage 6, next
 
