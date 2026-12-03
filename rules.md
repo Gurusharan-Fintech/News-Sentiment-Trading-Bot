@@ -358,6 +358,20 @@ Beyond those, the decisive problem is architectural: a GitHub-hosted runner is a
 
 GitHub remains central to the project. It just cannot be the trigger, and pretending otherwise would produce a system that silently does not run.
 
+### 6.1 Time
+
+**All internal times are UTC. Market times are IST constants converted at load. Local time is never read. Never hand-convert between zones; compute.**
+
+Consequences that are now rules, not preferences:
+
+- The machine's timezone is irrelevant and must never be read. A laptop that moves, or a VPN that flips the zone, must not move a market instant. Windows stores time as UTC, so explicit conversion is immune; local wall-clock is not.
+- Task Scheduler triggers on local time, so no task may carry a fixed time. The supervisor runs at logon and repeats every five minutes, then decides from UTC and IST. A fixed trigger is a bug that only shows up after a zone change.
+- Every log line carries `ts_utc` and `ts_ist`, produced by one processor from one instant. No module formats its own time.
+- A wrong timezone and a wrong clock are separate faults. `scripts/check_clock.py` measures the clock against an HTTP Date header and the session aborts above two seconds of drift.
+- **Operational requirement: the laptop must be on AC between 09:00 and 15:30 IST.** Wake timers are disabled on battery on this machine, so an unplugged sleeping laptop will not wake for any timer. It runs on the next wake, which may be too late.
+
+A hand-converted timestamp in a document is a defect of the same kind as a hand-converted timestamp in code. If a time is written down, it was computed.
+
 ---
 
 ## 7. Documentation duties
