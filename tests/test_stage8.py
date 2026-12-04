@@ -8,10 +8,13 @@ test calls a broker, an LLM provider or a live vendor.
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+
+import pytest
 
 from app.backtest import (
     ACTIVE_INDICES,
@@ -33,6 +36,19 @@ DB_PATH = ROOT / "data" / "db" / "sentiment.db"
 VALIDATION_PATH = ROOT / "reports" / "data_validation_stage1.json"
 REPORT_JSON = ROOT / "reports" / "backtest_stage1.json"
 REPORT_MD = ROOT / "reports" / "backtest_stage1.md"
+SEED_SQL = ROOT / "tests" / "fixtures" / "stage8_seed.sql"
+
+
+@pytest.fixture
+def stage8_db(tmp_path: Path) -> Path:
+    """Build a tracked-fixture database so CI does not need the gitignored DB."""
+    path = tmp_path / "stage8.db"
+    Database(path).connect().close()
+    connection = sqlite3.connect(path)
+    connection.executescript(SEED_SQL.read_text(encoding="utf-8"))
+    connection.commit()
+    connection.close()
+    return path
 
 
 def _report() -> dict:
@@ -111,9 +127,9 @@ def test_result_baseline_and_costs() -> None:
     assert wilson_interval(1, 2) == [0.094531, 0.905469]
 
 
-def test_deterministic_build_and_replay() -> None:
-    first = build_report(root=ROOT, db_path=DB_PATH, validation_path=VALIDATION_PATH)
-    second = build_report(root=ROOT, db_path=DB_PATH, validation_path=VALIDATION_PATH)
+def test_deterministic_build_and_replay(stage8_db: Path) -> None:
+    first = build_report(root=ROOT, db_path=stage8_db, validation_path=VALIDATION_PATH)
+    second = build_report(root=ROOT, db_path=stage8_db, validation_path=VALIDATION_PATH)
     assert canonical(first) == canonical(second)
     assert first["report_id"] == _report()["report_id"]
 
@@ -136,9 +152,9 @@ def test_deterministic_build_and_replay() -> None:
     assert json.loads(outputs[0])["report_id"] == first["report_id"]
 
 
-def test_stage4_to7_regression_safety() -> None:
+def test_stage4_to7_regression_safety(stage8_db: Path) -> None:
     config = load_config("paper")
-    db = Database(DB_PATH).connect()
+    db = Database(stage8_db).connect()
     try:
         assert len(build_registry(config)) == 22
     finally:
