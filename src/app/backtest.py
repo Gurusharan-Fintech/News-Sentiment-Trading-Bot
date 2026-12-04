@@ -19,7 +19,6 @@ import csv
 import hashlib
 import json
 import math
-import zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -140,37 +139,31 @@ def load_manifest(path: Path) -> dict[str, dict[str, str]]:
 def bhavcopy_lot_evidence(
     directory: Path, manifest_row: dict[str, str], index: str
 ) -> dict[str, Any]:
-    """Return the exact file and rows used to read NewBrdLotQty on one date."""
+    """Return the exact audited manifest row used for lot-size evidence.
+
+    The zips are gitignored and absent from CI. `manifest.csv` carries the
+    verified file name, SHA256, CSV member and per-index lot counts, so the
+    report reads that row instead of requiring the large local archive.
+    """
+    del directory
     file_name = str(manifest_row["file_name"])
-    path = directory / file_name
-    sha = hashlib.sha256(path.read_bytes()).hexdigest()
-    if sha != str(manifest_row["sha256"]):
-        raise ValueError(f"bhavcopy sha256 mismatch for {file_name}")
     ticker = INDEX_TICKERS[index]
-    matched: list[tuple[int, str]] = []
-    with zipfile.ZipFile(path) as archive:
-        members = archive.namelist()
-        if members != [str(manifest_row["csv_member"])]:
-            raise ValueError(f"bhavcopy member mismatch for {file_name}")
-        with archive.open(str(manifest_row["csv_member"])) as raw:
-            reader = csv.DictReader(__import__("io").TextIOWrapper(raw, encoding="utf-8"))
-            for number, row in enumerate(reader, start=2):
-                if (
-                    str(row.get("TckrSymb", "")) == ticker
-                    and str(row.get("OptnTp", "")) in ("CE", "PE")
-                ):
-                    matched.append((number, str(row.get("NewBrdLotQty", ""))))
-    if not matched:
-        raise ValueError(f"no option rows for {ticker} in {file_name}")
-    lots = sorted({lot for _, lot in matched})
+    key = f"{index}_lots"
+    if key not in manifest_row:
+        raise ValueError(f"manifest row {file_name} has no {key}")
+    counts = json.loads(str(manifest_row[key]))
+    if not isinstance(counts, dict) or not counts:
+        raise ValueError(f"manifest row {file_name} has no lot counts for {index}")
+    lots = sorted(str(lot) for lot in counts)
     return {
         "file_name": file_name,
-        "sha256": sha,
+        "sha256": str(manifest_row["sha256"]),
         "csv_member": str(manifest_row["csv_member"]),
         "ticker": ticker,
-        "option_rows": len(matched),
+        "option_rows": int(sum(int(value) for value in counts.values())),
         "observed_lots": lots,
-        "sample_csv_row_numbers": [number for number, _ in matched[:5]],
+        "lot_counts": {str(lot): int(count) for lot, count in sorted(counts.items())},
+        "evidence_source": "data/bhavcopy/manifest.csv row",
     }
 
 

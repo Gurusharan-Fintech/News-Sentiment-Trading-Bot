@@ -1,6 +1,6 @@
 # Stage 8 stage one: daily-resolution backtest
 
-Report id: `02e240af846c3aa1c3022d795d92ff69a8be581a659e7247930b8ddd33c70881`
+Report id: `57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`
 
 Question: does a stored news cluster on day D predict the sign of the D+1 index move?
 

@@ -268,24 +268,21 @@
   "net_edge_pct": -1.343626,
   "prices_sha256": "00b84558973dd232ee4b75f349ae55656c385654b74de5cad23986ca690cf3ec",
   "question": "Does a stored news cluster on day D predict the sign of the D+1 index move?",
-  "report_id": "02e240af846c3aa1c3022d795d92ff69a8be581a659e7247930b8ddd33c70881",
+  "report_id": "57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc",
   "rows": [
     {
       "bhavcopy_source": {
         "d1_manifest": {
           "csv_member": "BhavCopy_NSE_FO_0_0_0_20261203_F_0000.csv",
+          "evidence_source": "data/bhavcopy/manifest.csv row",
           "file_name": "BhavCopy_NSE_FO_0_0_0_20261203_F_0000.csv.zip",
+          "lot_counts": {
+            "65": 2094
+          },
           "observed_lots": [
             "65"
           ],
           "option_rows": 2094,
-          "sample_csv_row_numbers": [
-            29928,
-            29929,
-            29930,
-            29931,
-            29932
-          ],
           "sha256": "2f819fb01ffe2c708608aae34625b63e73339a44f6fb3dc63ac0fb3df8a34a8e",
           "ticker": "NIFTY"
         },
@@ -1468,18 +1465,15 @@
       "bhavcopy_source": {
         "d1_manifest": {
           "csv_member": "BhavCopy_NSE_FO_0_0_0_20261204_F_0000.csv",
+          "evidence_source": "data/bhavcopy/manifest.csv row",
           "file_name": "BhavCopy_NSE_FO_0_0_0_20261204_F_0000.csv.zip",
+          "lot_counts": {
+            "65": 2094
+          },
           "observed_lots": [
             "65"
           ],
           "option_rows": 2094,
-          "sample_csv_row_numbers": [
-            30215,
-            30216,
-            30217,
-            30218,
-            30219
-          ],
           "sha256": "e2032e4bf577e65cc92a8948ba4c8ebd9a7433d5fc587b5b70f79b088f7f6880",
           "ticker": "NIFTY"
         },
