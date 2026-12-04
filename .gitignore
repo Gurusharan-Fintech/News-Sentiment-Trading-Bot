@@ -38,4 +38,8 @@ Thumbs.db
 .pytest-tmp/
 
 # Generated pre-market reports. Regenerable, and they carry market data.
-reports/
+reports/*
+!reports/data_validation_stage1.json
+!reports/data_validation_stage1.md
+!reports/backtest_stage1.json
+!reports/backtest_stage1.md

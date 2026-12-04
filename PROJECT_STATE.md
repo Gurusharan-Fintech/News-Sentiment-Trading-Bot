@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 22:52 IST (2026-12-04T17:22:55Z). Computed, not
+Last updated: 2026-12-04 23:42 IST (2026-12-04T18:12:42Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 data gate retry. Still blocked. No backtest result was produced.
+Updated by: Stage 8 stage-one backtest. Result produced after the data gate passed.
 
 ---
 
@@ -53,10 +53,11 @@ Stage 7D — SENSEX index group, shadow only — **complete locally on
 resolved, and the group records shadow decisions only. No TradeProposal,
 execution or broker path exists for SENSEX.
 
-Stage 8 — daily-resolution backtest, stage one — **BLOCKED at the data gate on
-2026-12-04.** No result, report, runner or test was produced. LSEG Desktop is
-not reachable and the official NSE bhavcopy URL returns HTTP 403 Access Denied.
-Per the prompt, work stopped before any backtest output.
+Stage 8 — daily-resolution backtest, stage one — **COMPLETE locally on
+2026-12-04 with a STOP conclusion.** The data gate passed after LSEG Desktop was
+restored and 311 verified NSE bhavcopy files were supplied. The result is a hit
+rate of 0.5 with a Wilson 95 percent interval that includes the 0.5 baseline,
+and net edge is negative. Stage 9 and intraday data purchase are stopped.
 
 ---
 
@@ -1650,11 +1651,14 @@ full-session observation across all four indices remains pending market hours.
 
 ---
 
-## Stage 8 — daily-resolution backtest, stage one, blocked
+## Stage 8 — daily-resolution backtest, stage one
 
-**Status: BLOCKED at the data gate on 2026-12-04.** No result is claimed. No
+**Status: COMPLETE locally on 2026-12-04 with a STOP conclusion.** The earlier
+blockers are retained below as retry evidence. LSEG Desktop was restored, the
+NSE manifest set was supplied, and the data gate was rerun before any result.
 `scripts/backtest_runner.py`, `tests/test_stage8.py`,
-`reports/backtest_stage1.json` or `reports/backtest_stage1.md` was created.
+`reports/data_validation_stage1.json`, `reports/data_validation_stage1.md`,
+`reports/backtest_stage1.json` and `reports/backtest_stage1.md` now exist.
 No intraday backtest, broker call, live order, LLM provider, Stage 9 or Stage 10
 work was started.
 
@@ -1809,8 +1813,120 @@ Unique stories by UTC date are 2026-12-01: 270, 2026-12-02: 279,
 pairs. These four UTC dates are insufficient on their own, and no result is
 claimed from them.
 
-The gate still fails. Hit rate, Wilson interval, baseline, gross edge, net edge,
-cost share and look-ahead quantification remain **not produced**.
+That retry failed. The successful retry follows.
+
+### Gate retry and stage-one result, 2026-12-04 23:42 IST
+
+**LSEG restored.** `ld.open_session()` reported `OpenState.Opened`. The exact
+working installed call is:
+
+```python
+ld.get_history(
+    universe=['.NSEI', '.NSEBANK', '.NIFTYFIN'],
+    fields=['TRDPRC_1'],
+    interval='daily',
+    start='2025-09-01',
+    end='2026-12-04',
+)
+```
+
+The notebook-style `from lseg.data import rdp` import is not the working call in
+`lseg-data` 2.1.1 and was not used. The call returned shape 313 by 3. Cached
+long-form rows: 938 in `data/backtest/lseg_index_prices.csv`. Coverage is
+2025-09-01 to 2026-12-04 in UTC. Duplicate rows: 0. `.NSEI` has 312 rows and
+misses 2025-09-01; `.NSEBANK` and `.NIFTYFIN` each have 313 rows. LSEG also has
+2026-02-01 and 2026-11-08, which are not bhavcopy dates.
+
+**NSE manifest set verified.** `data/bhavcopy/` contains 311 official zips
+covering 2025-09-01 to 2026-12-04. All 311 matched `manifest.csv` on SHA256,
+byte size, CSV member, required columns, `TradDt` and row count. Validation
+errors: 0. No-file dates are 2025-10-02, 2025-10-22, 2025-11-05 and
+2025-12-25. Duplicate full CSV rows in the raw source: 598,785. NIFTY,
+BANKNIFTY and FINNIFTY each have option rows on all 311 validated dates.
+`NewBrdLotQty` confirms the documented change: 75/35/65 before 2025-10-29,
+mixed 65 and 75, 30 and 35, 60 and 65 during 2025-10-29 to 2025-12-30, then
+65/30/60 from 2025-12-31. The zips remain gitignored; only manifests are tracked.
+
+The validation report is `reports/data_validation_stage1.json` and
+`reports/data_validation_stage1.md`. It contains validation only.
+
+### Stage-one result
+
+The stored news index was localised as UTC and cut at `overnight_window(D)`,
+the previous session close to 09:00 IST. Four stored UTC dates give only two
+usable D/D+1 pairs with a next-session price: 2026-12-02 to 2026-12-03 and
+2026-12-03 to 2026-12-04. There are 40 real routed NIFTY stories in those two
+windows. BANKNIFTY and FINNIFTY clusters are thin. Stage 7's five-story
+threshold and signed cluster formula were unchanged.
+
+```text
+report_id 02e240af846c3aa1c3022d795d92ff69a8be581a659e7247930b8ddd33c70881
+sample_size 2
+hits 1
+hit_rate 0.500000
+wilson_95 0.094531 0.905469
+baseline 0.500000
+gross_edge_pct 0.056374
+cost_pct 1.400000
+net_edge_pct -1.343626
+cost_share 24.834143
+```
+
+The Wilson interval includes the majority-class baseline and net edge is
+negative. The report therefore says STOP. No intraday data purchase and no
+Stage 9 work are authorised.
+
+`--report` ran twice with byte-identical stdout and byte-identical JSON.
+`--replay <report_id>` ran twice with byte-identical stdout. Replay prints a
+stored report and calls no classifier, model, broker or live vendor.
+
+### Look-ahead quantification
+
+Known at signal time: `story_id`, `headline`, `published_at_utc` and
+`source_code`. Added after publication: `subject_codes`, PermIDs, matched
+constituents and weights, route reason and `driver_key`, and `event_code`.
+
+For the 26 stories in the 2026-12-02 cluster, metadata lag was about 142,022
+seconds and routing lag about 142,660 seconds. All 26 were added after the
+09:00 IST boundary. For the 14 stories in the 2026-12-03 cluster, metadata lag
+was about 25,613 to 25,799 seconds and routing lag about 25,618 to 25,806
+seconds. All 14 were added after the boundary. The reported result therefore
+uses post-publication enrichment. It is labelled, not hidden.
+
+### Exact deviations from the Stage 8 prompt
+
+1. **Sample size is two.** The stored news set has only four UTC dates and two
+   usable D/D+1 pairs. The result is not a 15-month backtest.
+2. **Only NIFTY produced non-thin clusters.** BANKNIFTY and FINNIFTY have no
+   five-story cluster in either usable window, so they have no performance rows.
+3. **The headline result is daily index sign, not an option trade.** Bhavcopy
+   supplies lot and cost evidence only. No option price or intraday fill is used.
+4. **The cost mapping is a documented daily proxy.** Other round-trip charges
+   are the documented 0.8 percent of premium. Slippage is 0.3 percent per side
+   for NIFTY and 0.6 percent per side for the other active indices. It is not an
+   intraday execution model.
+5. **Selection among multiple non-thin clusters is deterministic.** The cluster
+   with largest absolute signed net is chosen, ties by `driver_key` ascending.
+   No parameter was tuned after the result.
+6. **Post-publication enrichment is used and labelled.** Exact routing requires
+   metadata added hours after publication. The lag is quantified above.
+7. **The earlier gate blockers remain in this section as history.** They are not
+   current blockers.
+
+### Known limitations
+
+1. Two observations cannot support a strategy claim.
+2. The hit rate equals the baseline exactly.
+3. Net edge is negative after the documented daily cost proxy.
+4. The lexicon classifier is crude and was not tuned.
+5. No real full-session forward test has been claimed.
+6. SENSEX has no performance claim.
+
+### Exact next step
+
+Stop before intraday data purchase and Stage 9. If the user later supplies more
+stored news history, rerun the same ungated code on that larger input and label
+it as a separate result. No tuning is allowed on the headline result.
 
 ---
 
@@ -1851,7 +1967,7 @@ cost share and look-ahead quantification remain **not produced**.
 
 ### Immediate
 
-Stages 3, 4, 5 and 6 are complete. Stage 7A, 7B, 7C and 7D are complete locally. Stage 8 is blocked at the data gate. Stage 5 CI is green on
+Stages 3, 4, 5, 6, 7A, 7B, 7C and 7D are complete. Stage 8 stage one is complete locally with a STOP conclusion. Stage 5 CI is green on
 `56f7f36084a9a675f9cda2a016f13abad2195947`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
 Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
@@ -1870,10 +1986,11 @@ The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
 
-### Stage 8, blocked
+### Stage 8, complete with STOP
 
-LSEG Desktop is not reachable and the NSE bhavcopy URL returns HTTP 403. No
-backtest result was produced. Restore both sources, then rerun the data gate.
+The data gate passed with restored LSEG Desktop and 311 verified bhavcopy files.
+The stage-one result is hit rate 0.5, Wilson 95 percent interval 0.094531 to
+0.905469, baseline 0.5 and net edge -1.343626 percent. No Stage 9 work.
 
 ### Awaiting user decision, unchanged
 
@@ -1892,19 +2009,17 @@ backtest result was produced. Restore both sources, then rerun the data gate.
 
 ## Last successful test
 
-**2026-12-04, 03:56 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 235
-passed, 6 warnings in 31.73s. `python -m ruff check .` passed. All four self-tests
-ran full 09:15 to 15:30 IST synthetic sessions. The three active indexes each
-produced 16 proposals and 16 explanations. SENSEX produced 16 shadow decisions,
-zero proposals and zero executions. All four replays were byte-identical.
-SENSEX `--explain-shadow` returned a stored decision, and `--explain` exited 2.
-The previous local run was 224 passed after Stage 7C.
+**2026-12-04, 23:42 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 241
+passed, 6 warnings in 41.43s. `python -m ruff check .` passed. Stage 8
+`--report` ran twice with byte-identical stdout and JSON. Stage 8 `--replay`
+ran twice with byte-identical stdout. The previous local run was 235 passed
+after Stage 7D.
 
 ---
 
 ## Exact next step
 
-**Stage 8 is blocked at the data gate.** Restore LSEG Desktop access and NSE
-bhavcopy access, or provide verified local bhavcopy files. Then rerun the Stage 8
-data validation before writing any runner or result. Stage 9 and Stage 10 remain
-unstarted. No live trading or broker access is authorised.
+**Stage 8 stage one is complete with STOP.** Do not buy intraday data and do not
+start Stage 9. If more stored news history is supplied later, rerun the same
+ungated code as a separate labelled result. Stage 10 remains unstarted. No live
+trading or broker access is authorised.

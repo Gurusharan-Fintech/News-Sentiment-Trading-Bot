@@ -1,0 +1,102 @@
+{
+  "report_type": "stage8_data_validation_only",
+  "status": "passed",
+  "scope": "daily-resolution Stage 8 stage one. No result is claimed in this file.",
+  "sources": {
+    "stored_news": {
+      "path": "data/db/sentiment.db",
+      "news_items_rows": 846,
+      "story_meta_rows": 846,
+      "orphan_story_meta_rows": 0,
+      "duplicate_story_ids": 0,
+      "shared_published_at_values": 48,
+      "index_routing_rows": 100,
+      "distinct_routed_story_ids": 80,
+      "index_routing_by_index": {
+        "nifty": 75,
+        "banknifty": 5,
+        "finnifty": 6,
+        "sensex": 14
+      },
+      "duplicate_story_index_pairs": 0,
+      "first_published_at_utc": "2026-12-01T10:00:05.991000+00:00",
+      "last_published_at_utc": "2026-12-04T03:27:37.830000+00:00",
+      "stories_by_utc_date": {
+        "2026-12-01": 270,
+        "2026-12-02": 279,
+        "2026-12-03": 272,
+        "2026-12-04": 25
+      },
+      "session_boundary": "overnight_window(trade_date, config.market): previous session close to 09:00 IST, computed from config",
+      "usable_d_d1_pairs_after_dedupe": 2,
+      "usable_pairs": [
+        {"signal_date": "2026-12-02", "price_date_d1": "2026-12-03"},
+        {"signal_date": "2026-12-03", "price_date_d1": "2026-12-04"}
+      ],
+      "insufficient_on_its_own": "Four UTC calendar dates cannot support a meaningful daily-resolution backtest on their own."
+    },
+    "lseg_daily_prices": {
+      "source": "LSEG Desktop Session, lseg-data 2.1.1",
+      "open_session_state": "OpenState.Opened",
+      "working_call": "ld.get_history(universe=['.NSEI','.NSEBANK','.NIFTYFIN'], fields=['TRDPRC_1'], interval='daily', start='2025-09-01', end='2026-12-04')",
+      "notebook_rdp_call": "Not used. Installed API is ld.get_history; from lseg.data import rdp is not the working call here.",
+      "cache_path": "data/backtest/lseg_index_prices.csv",
+      "raw_shape": [313, 3],
+      "cached_rows": 938,
+      "requested_window_utc": ["2025-09-01", "2026-12-04"],
+      "observed_bounds_utc": ["2025-09-01", "2026-12-04"],
+      "duplicate_rows": 0,
+      "ric_coverage": {
+        ".NSEI": {"rows": 312, "first": "2025-09-02", "last": "2026-12-04", "duplicate_dates": 0, "missing_vs_bhavcopy_dates": ["2025-09-01"]},
+        ".NSEBANK": {"rows": 313, "first": "2025-09-01", "last": "2026-12-04", "duplicate_dates": 0, "missing_vs_bhavcopy_dates": []},
+        ".NIFTYFIN": {"rows": 313, "first": "2025-09-01", "last": "2026-12-04", "duplicate_dates": 0, "missing_vs_bhavcopy_dates": []}
+      },
+      "extra_lseg_dates_not_in_bhavcopy": ["2026-02-01", "2026-11-08"]
+    },
+    "nse_bhavcopy": {
+      "source_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_YYYYMMDD_F_0000.csv.zip",
+      "directory": "data/bhavcopy",
+      "manifest": "data/bhavcopy/manifest.csv",
+      "manifest_summary": "data/bhavcopy/manifest_summary.json",
+      "files_validated": 311,
+      "manifest_rows": 311,
+      "validation_errors": 0,
+      "missing_files": [],
+      "date_coverage": ["2025-09-01", "2026-12-04"],
+      "no_file_dates": ["2025-10-02", "2025-10-22", "2025-11-05", "2025-12-25"],
+      "required_columns_present": true,
+      "csv_member_matches_manifest": true,
+      "trad_dt_matches_source_date": true,
+      "row_counts_match_manifest": true,
+      "sha256_matches_manifest": true,
+      "byte_sizes_match_manifest": true,
+      "duplicate_full_csv_rows": 598785,
+      "contract_continuity": {
+        "nifty": {"dates_with_option_rows": 311, "dates_without_option_rows": 0},
+        "banknifty": {"dates_with_option_rows": 311, "dates_without_option_rows": 0},
+        "finnifty": {"dates_with_option_rows": 311, "dates_without_option_rows": 0}
+      },
+      "lot_size_reference": {
+        "source_column": "NewBrdLotQty",
+        "filter": "TckrSymb in NIFTY,BANKNIFTY,FINNIFTY and OptnTp in CE,PE"
+      },
+      "observed_lot_changes": [
+        {"index": "NIFTY", "start": "2025-09-01", "end": "2025-10-28", "lots": ["75"]},
+        {"index": "NIFTY", "start": "2025-10-29", "end": "2025-12-30", "lots": ["65", "75"]},
+        {"index": "NIFTY", "start": "2025-12-31", "end": "2026-12-04", "lots": ["65"]},
+        {"index": "BANKNIFTY", "start": "2025-09-01", "end": "2025-10-28", "lots": ["35"]},
+        {"index": "BANKNIFTY", "start": "2025-10-29", "end": "2025-12-30", "lots": ["30", "35"]},
+        {"index": "BANKNIFTY", "start": "2025-12-31", "end": "2026-12-04", "lots": ["30"]},
+        {"index": "FINNIFTY", "start": "2025-09-01", "end": "2025-10-28", "lots": ["65"]},
+        {"index": "FINNIFTY", "start": "2025-10-29", "end": "2025-12-30", "lots": ["60", "65"]},
+        {"index": "FINNIFTY", "start": "2025-12-31", "end": "2026-12-04", "lots": ["60"]}
+      ]
+    }
+  },
+  "gate": {
+    "lseg": "pass",
+    "nse_bhavcopy": "pass",
+    "stored_news": "usable but insufficient on its own",
+    "decision": "Proceed to Stage 8 stage one using only the two real D/D+1 pairs available from stored news."
+  }
+}
