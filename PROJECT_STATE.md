@@ -2,11 +2,12 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05 00:36:20 IST (2026-12-04T19:06:20Z). Computed, not
+Last updated: 2026-12-05 00:40:32 IST (2026-12-04T19:10:32Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 8 extension gate. The supplied input was still placeholder
-text, so the gate stopped before validation or a new result.
+text, so the gate stopped before validation or a new result. The state-only CI
+run is green.
 
 ---
 
@@ -2005,6 +2006,10 @@ The full suite and lint were rerun with the project virtual environment:
 All checks passed!
 ```
 
+CI is green on commit `71dbf5167ef3d05067242b920e65f2235165a782`:
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47405285915
+No extension result was produced.
+
 ### Code identity gate, passed
 
 Command:
@@ -2199,9 +2204,9 @@ The original STOP result stands.
 241 passed, 6 warnings in 39.68s. The same environment ran
 `python -m ruff check .` and reported `All checks passed!`. Stage 8 `--report`
 and `--replay` were not rerun during the blocked extension, because the input
-is placeholder text and the headline report must not be overwritten. CI was
-green on `9dc26039cb68741303bd8ce81814d533a9bd53b0`, run
-https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47402364998
+is placeholder text and the headline report must not be overwritten. CI is
+green on `71dbf5167ef3d05067242b920e65f2235165a782`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47405285915
 
 ---
 
