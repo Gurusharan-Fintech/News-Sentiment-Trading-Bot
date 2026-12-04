@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 22:24 IST (2026-12-04T16:54:44Z). Computed, not
+Last updated: 2026-12-04 22:40 IST (2026-12-04T17:10:16Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 7D SENSEX shadow index group session.
+Updated by: Stage 8 data validation blocker. No backtest result was produced.
 
 ---
 
@@ -52,6 +52,11 @@ Stage 7D — SENSEX index group, shadow only — **complete locally on
 2026-12-04.** The static BSE constituent list is verified, LSEG identifiers are
 resolved, and the group records shadow decisions only. No TradeProposal,
 execution or broker path exists for SENSEX.
+
+Stage 8 — daily-resolution backtest, stage one — **BLOCKED at the data gate on
+2026-12-04.** No result, report, runner or test was produced. LSEG Desktop is
+not reachable and the official NSE bhavcopy URL returns HTTP 403 Access Denied.
+Per the prompt, work stopped before any backtest output.
 
 ---
 
@@ -1645,6 +1650,94 @@ full-session observation across all four indices remains pending market hours.
 
 ---
 
+## Stage 8 — daily-resolution backtest, stage one, blocked
+
+**Status: BLOCKED at the data gate on 2026-12-04.** No result is claimed. No
+`scripts/backtest_runner.py`, `tests/test_stage8.py`,
+`reports/backtest_stage1.json` or `reports/backtest_stage1.md` was created.
+No intraday backtest, broker call, live order, LLM provider, Stage 9 or Stage 10
+work was started.
+
+### Stored news validation, completed
+
+Source: `data/db/sentiment.db`, queried directly. These are stored rows, not a
+live vendor response.
+
+```text
+news_items               846 rows
+first published_at_utc   2026-12-01T10:00:05.991+00:00
+last published_at_utc    2026-12-04T03:27:37.830+00:00
+calendar coverage        2026-12-01: 270
+                         2026-12-02: 279
+                         2026-12-03: 272
+                         2026-12-04: 25
+story_meta               847 rows
+orphan story_meta rows   1
+shared published_at values 48
+index_routing            100 rows, 80 distinct story ids
+                         nifty 75, banknifty 5, finnifty 6, sensex 14
+duplicate story-index pairs 0
+```
+
+The news store covers four UTC calendar dates, not the 15-month history depth
+recorded in `docs/ROADMAP.md` and `docs/MARKET-DATA.md`. It cannot support the
+D to D+1 daily-resolution result on its own.
+
+### Blocked price sources
+
+**LSEG history.** `ld.open_session()` did not establish a Desktop session.
+The client reported `ReadTimeout` on `http://localhost:9000/api/status` and
+`http://localhost:9000/api/handshake`, then:
+
+```text
+ValueError Session is not opened. Can't send any request
+```
+
+No LSEG index price row was fetched. Date coverage, missing days and D+1 close
+signs cannot be validated from this source.
+
+**NSE bhavcopy.** The documented URL was fetched directly and through a
+requests session. Both returned HTTP 403. The direct response was 482 bytes:
+
+```text
+<TITLE>Access Denied</TITLE>
+<H1>Access Denied</H1>
+You don't have permission to access
+"http://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20261201_F_0000.csv.zip"
+```
+
+The requests session also returned 403 for `https://www.nseindia.com/` and for
+the bhavcopy URL. No contract row was fetched. Contract continuity, observed
+lot-size changes and the daily cost mapping cannot be verified from this source
+in this run.
+
+Because both required price sources are unverified, the gate in the Stage 8
+instruction requires a stop before any result. Hit rate, Wilson interval,
+majority baseline, gross edge, net edge, cost share and look-ahead quantification
+are all **not produced**.
+
+### Real 09:00 firing evidence
+
+This was recorded from `logs/session.log` for trade date 2026-12-04:
+
+```text
+line 782 ts_utc=2026-12-04T03:15:18Z ts_ist=2026-12-04T08:45:18+05:30 event=premarket.armed trade_date=2026-12-04 report_at_utc=2026-12-04T03:30:00+00:00 report_at_ist="09:00 IST" override=false level=info
+line 1077 ts_utc=2026-12-04T03:32:23Z ts_ist=2026-12-04T09:02:23+05:30 event=premarket.written trade_date=2026-12-04 ok=True level=info
+```
+
+The run also logged `premarket.late trade_date=2026-12-04 late_s=2.7` at
+09:00:02 IST. This is evidence of a real scheduled firing, not a live or
+backtest result.
+
+### Exact next step
+
+Restore LSEG Desktop access and either restore NSE bhavcopy access or supply a
+verified local bhavcopy file set with named source dates. Then rerun the data
+validation gate. Do not build the Stage 8 runner or report before that gate
+passes. No intraday data purchase is authorised.
+
+---
+
 ## Findings that change later stages
 
 | # | Finding | Consequence |
@@ -1682,7 +1775,7 @@ full-session observation across all four indices remains pending market hours.
 
 ### Immediate
 
-Stages 3, 4, 5 and 6 are complete. Stage 7A, 7B, 7C and 7D are complete locally. Stage 5 CI is green on
+Stages 3, 4, 5 and 6 are complete. Stage 7A, 7B, 7C and 7D are complete locally. Stage 8 is blocked at the data gate. Stage 5 CI is green on
 `56f7f36084a9a675f9cda2a016f13abad2195947`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
 Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
@@ -1701,12 +1794,10 @@ The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
 
-### Stage 7D, next
+### Stage 8, blocked
 
-Stage 7D is complete locally. Verified SENSEX static constituents, shadow
-decisions, explain-shadow, replay and news-smoke all have passing tests. A real
-full-session run remains pending market hours. Stage 8 begins only on a new
-instruction.
+LSEG Desktop is not reachable and the NSE bhavcopy URL returns HTTP 403. No
+backtest result was produced. Restore both sources, then rerun the data gate.
 
 ### Awaiting user decision, unchanged
 
@@ -1737,8 +1828,7 @@ The previous local run was 224 passed after Stage 7C.
 
 ## Exact next step
 
-**Stage 7D is complete locally. The next move is only on a new instruction.**
-Run a real full-session observation during market hours and record it before
-claiming a live NIFTY, BANKNIFTY or FINNIFTY session. SENSEX remains shadow. The
-ledger needs real broker fills before any outcome may be labelled live. No
-Stage 8, 9 or 10 code was started.
+**Stage 8 is blocked at the data gate.** Restore LSEG Desktop access and NSE
+bhavcopy access, or provide verified local bhavcopy files. Then rerun the Stage 8
+data validation before writing any runner or result. Stage 9 and Stage 10 remain
+unstarted. No live trading or broker access is authorised.
