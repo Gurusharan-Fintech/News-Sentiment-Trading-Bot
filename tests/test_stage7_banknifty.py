@@ -289,8 +289,9 @@ def test_banknifty_monthly_chain_rules_and_config_isolation(config_dir: Path) ->
 
 def test_enrichment_rejects_unsupported_or_missing_index(db: Any) -> None:
     assert IndexEnricher(db, "finnifty").index == "finnifty"
+    assert IndexEnricher(db, "sensex").index == "sensex"
     with pytest.raises(EnrichmentError):
-        IndexEnricher(db, "sensex")
+        IndexEnricher(db, "unknown-index")
     wrapper = NiftyEnricher(db)
     assert wrapper.index == "nifty"
 
@@ -323,7 +324,7 @@ def test_lseg_boundary_emits_banknifty_stories_only(
 
     with pytest.raises(ValueError):
         LsegNewsPollSource(
-            object(), lambda *args: ([], None), paper_config, db=db, index="sensex"
+            object(), lambda *args: ([], None), paper_config, db=db, index="unknown-index"
         )
 
 
@@ -368,19 +369,19 @@ def test_explain_missing_banknifty_id_exits_nonzero() -> None:
     assert "no stored BANKNIFTY proposal" in result.stderr
 
 
-def test_runner_rejects_sensex() -> None:
-    for index in ("sensex",):
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(ROOT / "scripts" / "index_runner.py"),
-                "--index",
-                index,
-                "--self-test",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert result.returncode != 0
-        assert "invalid choice" in result.stderr
+def test_runner_accepts_sensex_shadow_only() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "index_runner.py"),
+            "--index",
+            "sensex",
+            "--self-test",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert "sensex (shadow)" in result.stdout
+    assert "proposals 0" in result.stdout

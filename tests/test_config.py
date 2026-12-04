@@ -56,8 +56,11 @@ def test_sensex_is_shadow_only(paper_config, name: str) -> None:
     assert spec.shadow is True
 
 
-def test_sensex_constituents_are_flagged_unavailable(paper_config) -> None:
-    assert paper_config.indices["sensex"].constituents_available is False
+def test_sensex_constituents_are_verified_and_available(paper_config) -> None:
+    spec = paper_config.indices["sensex"]
+    assert spec.constituents_available is True
+    assert spec.static_constituents is not None
+    assert len(spec.static_constituents.constituents) == 30
 
 
 def test_capital_and_position_limits(paper_config) -> None:

@@ -116,6 +116,28 @@ class MarketSection(_Section):
         return self
 
 
+class StaticConstituent(_Section):
+    """One verified index constituent with resolved identifiers."""
+
+    security_code: str = Field(min_length=1)
+    isin: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    weight: Annotated[float, Field(gt=0, le=100)]
+    ric: str = Field(min_length=1)
+    discovery_permid: str = Field(min_length=1)
+    oa_permid: str = Field(min_length=1)
+
+
+class StaticConstituentSet(_Section):
+    """Provenance and verified rows for an exchange-published static list."""
+
+    source: str = Field(min_length=1)
+    source_url: str = Field(min_length=1)
+    as_of: str = Field(min_length=1)
+    last_verified: str = Field(min_length=1)
+    constituents: Annotated[list[StaticConstituent], Field(min_length=1)]
+
+
 class IndexSpec(_Section):
     ric: str = Field(min_length=1)
     chain: str = Field(min_length=1)
@@ -124,6 +146,7 @@ class IndexSpec(_Section):
     tradable: bool
     shadow: bool
     constituents_available: bool | None = None
+    static_constituents: StaticConstituentSet | None = None
 
     @field_validator("ric")
     @classmethod

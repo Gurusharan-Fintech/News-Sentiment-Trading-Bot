@@ -36,7 +36,7 @@ log = structlog.get_logger(__name__)
 THIN_EVIDENCE_THRESHOLD = 5
 EVENT_CODE = "NONE"
 SIGNAL_EVENT_CODES = ("M:3F", "M:3D0", "M:3D")
-SUPPORTED_INDICES = ("nifty", "banknifty", "finnifty")
+SUPPORTED_INDICES = ("nifty", "banknifty", "finnifty", "sensex")
 
 
 class EnrichmentError(RuntimeError):
@@ -347,6 +347,19 @@ class FinniftyEnricher(IndexEnricher):
         super().__init__(db, "finnifty", limiter, now_fn=now_fn)
 
 
+class SensexEnricher(IndexEnricher):
+    """Stage 7D convenience wrapper for SENSEX shadow evidence only."""
+
+    def __init__(
+        self,
+        db: Any,
+        limiter: RateLimiter | None = None,
+        *,
+        now_fn: Any = now_utc,
+    ) -> None:
+        super().__init__(db, "sensex", limiter, now_fn=now_fn)
+
+
 __all__ = [
     "EVENT_CODE",
     "SIGNAL_EVENT_CODES",
@@ -359,6 +372,7 @@ __all__ = [
     "FinniftyEnricher",
     "IndexEnricher",
     "NiftyEnricher",
+    "SensexEnricher",
     "driver_key_for",
     "event_code_for",
 ]

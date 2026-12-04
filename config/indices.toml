@@ -45,6 +45,44 @@ lot_size = 20
 weekly = "Thursday"
 tradable = false
 shadow = true
-# 0#.BSESN returns NotEntitled PE(9223) on this account (rules.md 3.8), so the
-# SENSEX group runs on a static constituent list in a later stage.
-constituents_available = false
+# 0#.BSESN returns NotEntitled PE(9223) on this account (rules.md 3.8). This
+# verified static list is the only SENSEX constituent source.
+constituents_available = true
+
+[indices.sensex.static_constituents]
+source = "bse_factsheet"
+source_url = "https://www.bseindia.com/sensex/Indices_ScripWeightage?iname=SENSEX&index_code=16"
+as_of = "2026-11-30"
+last_verified = "2026-12-04"
+constituents = [
+  { security_code = "500180", isin = "INE040A01034", name = "HDFC Bank Ltd.", weight = 13.22, ric = "HDBK.NS", discovery_permid = "8589949442", oa_permid = "4295873232" },
+  { security_code = "532174", isin = "INE090A01021", name = "ICICI Bank Ltd.", weight = 11.86, ric = "ICBK.NS", discovery_permid = "8589937293", oa_permid = "4295873612" },
+  { security_code = "500325", isin = "INE002A01018", name = "Reliance Industries Ltd", weight = 9.11, ric = "RELI.NS", discovery_permid = "8590011271", oa_permid = "4295872979" },
+  { security_code = "532454", isin = "INE397D01024", name = "Bharti Airtel Ltd.", weight = 6.55, ric = "BRTI.NS", discovery_permid = "8589962876", oa_permid = "4295873022" },
+  { security_code = "500510", isin = "INE018A01030", name = "Larsen & Toubro Ltd.", weight = 4.85, ric = "LART.NS", discovery_permid = "8589967056", oa_permid = "4295872412" },
+  { security_code = "500112", isin = "INE062A01020", name = "State Bank of India", weight = 4.79, ric = "SBI.NS", discovery_permid = "8589968502", oa_permid = "4295873809" },
+  { security_code = "500209", isin = "INE009A01021", name = "Infosys Ltd", weight = 4.15, ric = "INFY.NS", discovery_permid = "8589936749", oa_permid = "4295872682" },
+  { security_code = "532215", isin = "INE238A01034", name = "Axis Bank Ltd.", weight = 3.96, ric = "AXBK.NS", discovery_permid = "8589960567", oa_permid = "4295873131" },
+  { security_code = "500247", isin = "INE237A01036", name = "Kotak Mahindra Bank Ltd.", weight = 3.74, ric = "KTKM.NS", discovery_permid = "8589973604", oa_permid = "4295872395" },
+  { security_code = "500520", isin = "INE101A01026", name = "Mahindra & Mahindra Ltd.", weight = 3.11, ric = "MAHM.NS", discovery_permid = "8590017289", oa_permid = "4295872671" },
+  { security_code = "500875", isin = "INE154A01025", name = "ITC Ltd", weight = 2.97, ric = "ITC.NS", discovery_permid = "8589940536", oa_permid = "4295872425" },
+  { security_code = "500034", isin = "INE296A01032", name = "Bajaj Finance Limited", weight = 2.91, ric = "BJFN.NS", discovery_permid = "8589943601", oa_permid = "4295872608" },
+  { security_code = "543320", isin = "INE758T01015", name = "Eternal Limited", weight = 2.71, ric = "ETEA.NS", discovery_permid = "21811022088", oa_permid = "5000846144" },
+  { security_code = "532540", isin = "INE467B01029", name = "Tata Consultancy Services Ltd.", weight = 2.62, ric = "TCS.NS", discovery_permid = "8590015350", oa_permid = "4295872706" },
+  { security_code = "524715", isin = "INE044A01036", name = "Sun Pharmaceutical Industries", weight = 2.09, ric = "SUN.NS", discovery_permid = "8589998624", oa_permid = "4295873594" },
+  { security_code = "500696", isin = "INE030A01027", name = "Hindustan Unilever Ltd.", weight = 1.92, ric = "HLL.NS", discovery_permid = "8589949526", oa_permid = "4295872929" },
+  { security_code = "500114", isin = "INE280A01028", name = "Titan Company Limited", weight = 1.92, ric = "TITN.NS", discovery_permid = "8589947443", oa_permid = "4295873286" },
+  { security_code = "532500", isin = "INE585B01010", name = "Maruti Suzuki India Ltd.", weight = 1.76, ric = "MRTI.NS", discovery_permid = "8590014650", oa_permid = "4295872801" },
+  { security_code = "532555", isin = "INE733E01010", name = "NTPC Ltd", weight = 1.56, ric = "NTPC.NS", discovery_permid = "8590024103", oa_permid = "4295874173" },
+  { security_code = "532281", isin = "INE860A01027", name = "HCL Technologies Ltd.", weight = 1.51, ric = "HCLT.NS", discovery_permid = "8589952226", oa_permid = "4295873600" },
+  { security_code = "532538", isin = "INE481G01011", name = "Ultratech Cement Ltd.", weight = 1.50, ric = "ULTC.NS", discovery_permid = "8590009971", oa_permid = "4295873970" },
+  { security_code = "500049", isin = "INE263A01024", name = "Bharat Electronics Ltd.", weight = 1.46, ric = "BAJE.NS", discovery_permid = "8589951508", oa_permid = "4295873541" },
+  { security_code = "532921", isin = "INE742F01042", name = "Adani Ports and Special Economic Zone Ltd", weight = 1.45, ric = "APSE.NS", discovery_permid = "8589990597", oa_permid = "4295873383" },
+  { security_code = "500470", isin = "INE081A01020", name = "Tata Steel Ltd.", weight = 1.35, ric = "TISC.NS", discovery_permid = "8590004185", oa_permid = "4295872420" },
+  { security_code = "532898", isin = "INE752E01010", name = "Power Grid Corporation of India Limited", weight = 1.25, ric = "PGRD.NS", discovery_permid = "8590016783", oa_permid = "4295873204" },
+  { security_code = "539448", isin = "INE646L01027", name = "InterGlobe Aviation Limited", weight = 1.25, ric = "INGL.NS", discovery_permid = "21566873530", oa_permid = "4298361764" },
+  { security_code = "532755", isin = "INE669C01036", name = "Tech Mahindra Ltd.", weight = 1.18, ric = "TEML.NS", discovery_permid = "8590016095", oa_permid = "4295873455" },
+  { security_code = "500820", isin = "INE021A01026", name = "Asian Paints Ltd.", weight = 1.14, ric = "ASPN.NS", discovery_permid = "8589974243", oa_permid = "4295873051" },
+  { security_code = "500251", isin = "INE849A01020", name = "Trent Ltd.", weight = 1.09, ric = "TREN.NS", discovery_permid = "8589997942", oa_permid = "4295873248" },
+  { security_code = "532978", isin = "INE918I01026", name = "Bajaj Finserv Ltd.", weight = 1.05, ric = "BJFS.NS", discovery_permid = "8590964655", oa_permid = "4298008737" },
+]

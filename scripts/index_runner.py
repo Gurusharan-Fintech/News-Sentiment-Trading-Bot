@@ -1,21 +1,23 @@
 """Stage 7 index runner. Dry run only.
 
-This runner accepts `--index nifty`, `--index banknifty` and `--index finnifty`.
-SENSEX is rejected, because Stage 7 builds one group at a time. `--self-test` runs one
-complete synthetic session from 09:15 to 15:30 IST on 2026-12-03, using stored
-Stage 4 stories and explicitly labelled synthetic fills where no stored
-intraday news exists. `--replay` rebuilds a stored session from content-addressed
-outputs without a classifier, model or broker. `--explain` prints the stored
-evidence behind one proposal. `--news-smoke` performs one real LSEG poll and
-records a routed story or a documented no-story result. It never fabricates a
-story.
+This runner accepts all four Stage 7 indices. SENSEX is shadow only: it records
+evidence and decisions but never produces a TradeProposal or execution.
+`--self-test` runs one complete synthetic session from 09:15 to 15:30 IST on
+2026-12-03, using stored Stage 4 stories and explicitly labelled synthetic fills
+where no stored intraday news exists. `--replay` rebuilds a stored session from
+content-addressed outputs without a classifier, model or broker. `--explain`
+prints the stored evidence behind one proposal. `--explain-shadow` prints a
+SENSEX shadow decision. `--news-smoke` performs one real LSEG poll and records a
+routed story or a documented no-story result. It never fabricates a story.
 
 Usage:
     python scripts/index_runner.py --index nifty --self-test
     python scripts/index_runner.py --index banknifty --self-test
     python scripts/index_runner.py --index finnifty --self-test
+    python scripts/index_runner.py --index sensex --self-test
     python scripts/index_runner.py --index nifty --replay --session <id>
     python scripts/index_runner.py --index banknifty --explain <proposal_id>
+    python scripts/index_runner.py --index sensex --explain-shadow <id>
     python scripts/index_runner.py --index finnifty --news-smoke
 """
 
@@ -44,6 +46,7 @@ from app.clock import (
 )
 from app.config import load_config
 from app.indexes.enrichment import IndexEnricher
+from app.indexes.sensex import sync_static_constituents
 from app.intraday import IntradaySession, LsegNewsPollSource, config_digest
 from app.logging_setup import close_logging, configure_logging
 from app.news.ingest import Story, fetch_window
@@ -56,8 +59,13 @@ LOG_PATH = ROOT / "logs" / "index.log"
 SESSION_DATE = date(2026, 12, 3)
 POLL_INTERVAL_S = 20
 FILL_EVERY_POLLS = 60
-SUPPORTED_INDICES = ("nifty", "banknifty", "finnifty")
-INDEX_LABELS = {"nifty": "NIFTY", "banknifty": "BANKNIFTY", "finnifty": "FINNIFTY"}
+SUPPORTED_INDICES = ("nifty", "banknifty", "finnifty", "sensex")
+INDEX_LABELS = {
+    "nifty": "NIFTY",
+    "banknifty": "BANKNIFTY",
+    "finnifty": "FINNIFTY",
+    "sensex": "SENSEX",
+}
 NIFTY_FILL_HEADLINES = (
     "SYNTHETIC_FILL NIFTY constituent profit surge and revenue guidance beats estimates",
     "SYNTHETIC_FILL NIFTY constituent margins expand and order book climbs",
@@ -93,6 +101,20 @@ FINNIFTY_STALE_HEADLINES = (
     "SYNTHETIC_STALE_FILL FINNIFTY constituent gains from an old stored window",
     "SYNTHETIC_STALE_FILL FINNIFTY constituent dividend from an old stored window",
 )
+SENSEX_FILL_HEADLINES = (
+    "SYNTHETIC_FILL SENSEX constituent profit surge and revenue guidance beats estimates",
+    "SYNTHETIC_FILL SENSEX constituent margins expand and loan book climbs",
+    "SYNTHETIC_FILL SENSEX constituent upgrade follows stronger quarterly results",
+    "SYNTHETIC_FILL SENSEX constituent gains share as asset quality improves",
+    "SYNTHETIC_FILL SENSEX constituent wins approval and raises dividend",
+)
+SENSEX_STALE_HEADLINES = (
+    "SYNTHETIC_STALE_FILL SENSEX constituent profit surge from an old stored window",
+    "SYNTHETIC_STALE_FILL SENSEX constituent margins expanded in an old stored window",
+    "SYNTHETIC_STALE_FILL SENSEX constituent upgrade from an old stored window",
+    "SYNTHETIC_STALE_FILL SENSEX constituent gains from an old stored window",
+    "SYNTHETIC_STALE_FILL SENSEX constituent dividend from an old stored window",
+)
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -102,6 +124,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     group.add_argument("--self-test", action="store_true", help="run one synthetic session")
     group.add_argument("--replay", action="store_true", help="rebuild a stored session")
     group.add_argument("--explain", metavar="PROPOSAL_ID", help="explain one stored proposal")
+    group.add_argument(
+        "--explain-shadow", metavar="SHADOW_ID", help="explain one SENSEX shadow decision"
+    )
     group.add_argument("--news-smoke", action="store_true", help="one real LSEG poll")
     parser.add_argument("--session", help="session id for --replay or --explain")
     args = parser.parse_args(argv)
@@ -111,7 +136,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _stored_stories(db: Any, index: str, config: Any) -> list[Story]:
-    if index in ("banknifty", "finnifty"):
+    if index in ("banknifty", "finnifty", "sensex"):
         rows = db.news_for_index(index)
     else:
         start, end = overnight_window(SESSION_DATE, config.market)
@@ -160,11 +185,13 @@ def _synthetic_fill_stories(
         "nifty": "SYN-FILL",
         "banknifty": "SYN-BANK-FILL",
         "finnifty": "SYN-FIN-FILL",
+        "sensex": "SYN-SENSEX-FILL",
     }
     headline_sets = {
         "nifty": NIFTY_FILL_HEADLINES,
         "banknifty": BANKNIFTY_FILL_HEADLINES,
         "finnifty": FINNIFTY_FILL_HEADLINES,
+        "sensex": SENSEX_FILL_HEADLINES,
     }
     prefix = prefixes[index]
     headlines = headline_sets[index]
@@ -205,10 +232,15 @@ def _stale_fill_stories(
     weight = float(rows[1]["weight"])
     constituent = _constituent(rows[1])
     published = at - timedelta(days=1)
-    prefixes = {"banknifty": "SYN-BANK-STALE", "finnifty": "SYN-FIN-STALE"}
+    prefixes = {
+        "banknifty": "SYN-BANK-STALE",
+        "finnifty": "SYN-FIN-STALE",
+        "sensex": "SYN-SENSEX-STALE",
+    }
     headline_sets = {
         "banknifty": BANKNIFTY_STALE_HEADLINES,
         "finnifty": FINNIFTY_STALE_HEADLINES,
+        "sensex": SENSEX_STALE_HEADLINES,
     }
     prefix = prefixes[index]
     headlines = headline_sets[index]
@@ -253,6 +285,8 @@ def _run_synthetic_session(
     session.activate()
 
     async def run() -> dict[str, Any]:
+        if index == "sensex":
+            sync_static_constituents(db, config)
         stored = _stored_stories(db, index, config)
         enriched = IndexEnricher(db, index).enrich(stored)
         boundary = [story.to_boundary() for story in enriched.stories]
@@ -271,7 +305,7 @@ def _run_synthetic_session(
             if ticks == 0:
                 batch.extend(boundary)
                 real_stories = len(boundary)
-                if index in ("banknifty", "finnifty"):
+                if index in ("banknifty", "finnifty", "sensex"):
                     stale = _stale_fill_stories(db, index, moment, 0)
                     batch.extend(stale)
                     stale_stories = len(stale)
@@ -319,8 +353,13 @@ def _context_rows(db: Any, index: str, session_id: str) -> list[sqlite3.Row]:
         "nifty": db.nifty_contexts_for,
         "banknifty": db.banknifty_contexts_for,
         "finnifty": db.finnifty_contexts_for,
+        "sensex": db.sensex_contexts_for,
     }
     return readers[index](session_id)
+
+
+def _shadow_rows(db: Any, session_id: str) -> list[sqlite3.Row]:
+    return db.sensex_shadow_decisions_for(session_id)
 
 
 def _explanation_rows(db: Any, index: str, session_id: str) -> list[sqlite3.Row]:
@@ -360,6 +399,7 @@ def _save_smoke(
         "nifty": db.save_nifty_news_smoke,
         "banknifty": db.save_banknifty_news_smoke,
         "finnifty": db.save_finnifty_news_smoke,
+        "sensex": db.save_sensex_news_smoke,
     }
     writers[index](
         session_id,
@@ -379,6 +419,45 @@ def _self_test(index: str) -> int:
     try:
         config = load_config("paper")
         session, stats = _run_synthetic_session(db, config, index)
+        if index == "sensex":
+            shadow_rows = _shadow_rows(db, session.session_id)
+            proposals = [
+                row["output"]
+                for row in session.results
+                if row["output_type"] == "TradeProposal"
+            ]
+            executions = db.execution_reports_for(session.session_id)
+            contexts = _context_rows(db, index, session.session_id)
+            print(f"agents  {len(session.registry)}")
+            print("index   sensex (shadow)")
+            print(f"session {session.session_id}")
+            print(f"window  {stats['start_utc']} .. {stats['end_utc']}")
+            print(f"ist     {stats['start_ist']} .. {stats['end_ist']}")
+            print(f"ticks   {stats['ticks']} batches {stats['batches']}")
+            print(
+                f"stored  routed {stats['real_stored_stories']} "
+                f"metadata_calls {stats['stored_enrichment']['metadata_calls']}"
+            )
+            print(f"fills   {stats['synthetic_fill_stories']} labelled synthetic_fill")
+            if stats["stale_fill_stories"]:
+                print(f"stale   {stats['stale_fill_stories']} labelled synthetic_stale_fill")
+            print(f"context {len(contexts)} rows")
+            print(f"shadow_decisions {len(shadow_rows)}")
+            print(
+                f"proposals {len(proposals)} executions {len(executions)} "
+                f"exit_recorded {stats['exit_recorded']}"
+            )
+            for row in shadow_rows[:5]:
+                print(
+                    f"  {row['shadow_decision_id']} {row['driver_key']} "
+                    f"thin={row['thin_evidence']}"
+                )
+            return 0 if (
+                shadow_rows
+                and not proposals
+                and not executions
+                and stats["exit_recorded"]
+            ) else 1
         proposals = [
             row["output"] for row in session.results if row["output_type"] == "TradeProposal"
         ]
@@ -441,6 +520,12 @@ def _replay(session_id: str) -> int:
 
 
 def _explain(index: str, proposal_id: str, session_id: str | None) -> int:
+    if index == "sensex":
+        print(
+            "SENSEX is shadow mode; it has no TradeProposal. Use --explain-shadow.",
+            file=sys.stderr,
+        )
+        return 2
     configure_logging(log_path=LOG_PATH)
     db = Database(DB_PATH).connect()
     try:
@@ -519,10 +604,52 @@ def _explain(index: str, proposal_id: str, session_id: str | None) -> int:
         close_logging()
 
 
+def _explain_shadow(shadow_decision_id: str, session_id: str | None) -> int:
+    configure_logging(log_path=LOG_PATH)
+    db = Database(DB_PATH).connect()
+    try:
+        row = db.sensex_shadow_decision(shadow_decision_id, session_id)
+        if row is None:
+            print(f"no stored SENSEX shadow decision {shadow_decision_id}", file=sys.stderr)
+            return 2
+        payload = {
+            "index": "sensex",
+            "shadow_decision_id": row["shadow_decision_id"],
+            "decision_id": row["decision_id"],
+            "session_id": row["session_id"],
+            "driver_key": row["driver_key"],
+            "event_code": row["event_code"],
+            "story_ids": json.loads(row["story_ids_json"]),
+            "permids": json.loads(row["permids_json"]),
+            "matched_constituents": json.loads(row["matched_constituents_json"]),
+            "sentiment_inputs": json.loads(row["sentiment_inputs_json"]),
+            "rsi": json.loads(row["rsi_json"]),
+            "chain": json.loads(row["chain_json"]),
+            "risk_reason_codes": json.loads(row["risk_reason_codes_json"]),
+            "decision_reason_codes": json.loads(row["decision_reason_codes_json"]),
+            "main_index_reason_codes": json.loads(row["main_index_reason_codes_json"]),
+            "reason_codes": json.loads(row["reason_codes_json"]),
+            "thin_evidence": bool(row["thin_evidence"]),
+            "sensex_context": [
+                dict(item)
+                for item in db.sensex_contexts_for(str(row["session_id"]))
+                if str(item["driver_key"]) == str(row["driver_key"])
+            ],
+            "created_at": row["created_at"],
+        }
+        print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False))
+        return 0
+    finally:
+        db.close()
+        close_logging()
+
+
 def _news_smoke(index: str) -> int:
     configure_logging(log_path=LOG_PATH)
     db = Database(DB_PATH).connect()
     config = load_config("paper")
+    if index == "sensex":
+        sync_static_constituents(db, config)
     started = to_utc(now_utc())
     session_id = "smoke-" + hashlib.sha256(
         f"{index}|{started.isoformat()}|{config.indices[index].model_dump(mode='json')}".encode()
@@ -607,6 +734,8 @@ def main(argv: list[str] | None = None) -> int:
         return _replay(str(args.session))
     if args.explain:
         return _explain(str(args.index), str(args.explain), args.session)
+    if args.explain_shadow:
+        return _explain_shadow(str(args.explain_shadow), args.session)
     return _news_smoke(str(args.index))
 
 

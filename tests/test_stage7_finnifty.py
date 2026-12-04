@@ -337,8 +337,9 @@ def test_enrichment_keeps_earlier_wrappers_and_rejects_sensex(db: Any) -> None:
     assert NiftyEnricher(db).index == "nifty"
     assert BankniftyEnricher(db).index == "banknifty"
     assert FinniftyEnricher(db).index == "finnifty"
+    assert IndexEnricher(db, "sensex").index == "sensex"
     with pytest.raises(EnrichmentError):
-        IndexEnricher(db, "sensex")
+        IndexEnricher(db, "unknown-index")
 
 
 def test_lseg_boundary_emits_finnifty_stories_only(
@@ -369,7 +370,7 @@ def test_lseg_boundary_emits_finnifty_stories_only(
 
     with pytest.raises(ValueError):
         LsegNewsPollSource(
-            object(), lambda *args: ([], None), paper_config, db=db, index="sensex"
+            object(), lambda *args: ([], None), paper_config, db=db, index="unknown-index"
         )
 
 
@@ -414,7 +415,7 @@ def test_explain_missing_finnifty_id_exits_nonzero() -> None:
     assert "no stored FINNIFTY proposal" in result.stderr
 
 
-def test_runner_rejects_sensex() -> None:
+def test_runner_accepts_sensex_shadow_only() -> None:
     result = subprocess.run(
         [
             sys.executable,
@@ -427,5 +428,6 @@ def test_runner_rejects_sensex() -> None:
         text=True,
         check=False,
     )
-    assert result.returncode != 0
-    assert "invalid choice" in result.stderr
+    assert result.returncode == 0
+    assert "sensex (shadow)" in result.stdout
+    assert "proposals 0" in result.stdout

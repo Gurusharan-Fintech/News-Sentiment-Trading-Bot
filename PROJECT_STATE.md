@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 03:25 IST (2026-12-03T21:55:36Z). Computed, not
+Last updated: 2026-12-04 03:56 IST (2026-12-03T22:26:25Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 7C FINNIFTY index group session.
+Updated by: Stage 7D SENSEX shadow index group session.
 
 ---
 
@@ -46,7 +46,12 @@ explanations. FINNIFTY and SENSEX were not implemented at that point.
 
 Stage 7C — FINNIFTY index group only — **complete locally on 2026-12-04.** The
 FINNIFTY boundary, monthly adapter, added SQLite tables, runner and explanations
-are in place. SENSEX remains unsupported and is rejected by the runner.
+are in place. SENSEX was unsupported at that point.
+
+Stage 7D — SENSEX index group, shadow only — **complete locally on
+2026-12-04.** The static BSE constituent list is verified, LSEG identifiers are
+resolved, and the group records shadow decisions only. No TradeProposal,
+execution or broker path exists for SENSEX.
 
 ---
 
@@ -106,6 +111,7 @@ requested count. That is a reason to page by cursor, not a reason to distrust
 | 3 Dec 2026 | NIFTY option chain and RSI are labelled fixtures until a market-data adapter exists. |
 | 4 Dec 2026 | BANKNIFTY monthly expiry is the last Tuesday, from `docs/ARCHITECTURE.md` 6.1 and the 1 Dec 2026 NSE bhavcopy. No weekly expiry rule is applied. |
 | 4 Dec 2026 | FINNIFTY uses the recorded last-Tuesday rule only where it agrees with the recorded exchange dates. The 25 Jan 2027 holiday-shifted date raises instead of guessing a general holiday rule. |
+| 4 Dec 2026 | SENSEX stays `tradable=false` and `shadow=true`. Its 30 constituents are verified from the official BSE scrip-wise weightage page with LSEG-resolved RIC and OA PermID. It records shadow decisions and no proposals. |
 
 ---
 
@@ -1474,6 +1480,169 @@ started.
 
 ---
 
+## Stage 7D — SENSEX index group, shadow only
+
+**Status: complete locally on 2026-12-04.** Stage 7D adds SENSEX as the fourth
+index group without activating it. The registry still has exactly 22 agents.
+No broker, live order, LLM provider, Stage 8, 9 or 10 code was added.
+
+### Verified static constituents
+
+The hard gate passed. The official BSE scrip-wise weightage page was verified:
+
+```text
+source      bse_factsheet
+source_url  https://www.bseindia.com/sensex/Indices_ScripWeightage?iname=SENSEX&index_code=16
+as_of       2026-11-30
+last_verified 2026-12-04
+constituents 30
+weight sum 100.03 (published rounded weights)
+```
+
+All 30 ISINs were resolved through LSEG `discovery.search` with
+`EQUITY_INSTRUMENTS`, which returned the RIC and instrument PermID. Each RIC was
+then converted with `content.symbol_conversion` to the 10-digit IssuerOAPermID
+that matches news `P:` codes. No RIC, PermID or weight was constructed by hand.
+The verified block is stored under
+`config/indices.toml [indices.sensex.static_constituents]` and synced into
+`index_constituents` with `source=bse_factsheet` and `as_of=2026-11-30`.
+
+### Exact fix and design
+
+`IndexEnricher` accepts `sensex` and reads only SENSEX stored constituents.
+`SensexEnricher` is a convenience wrapper. The earlier wrappers keep their
+behavior. `SensexChainAdapter` validates `.BSESN`, `0#.BSESN`, lot 20 and
+Thursday weekly, and enforces `tradable=false` and `shadow=true`. It produces an
+unavailable chain context, never a live chain.
+
+`LsegNewsPollSource` accepts `sensex` and emits only exact PermID matches from
+the verified static list. A story without a SENSEX route is not labelled SENSEX.
+Every real poll is recorded in `sensex_news_smoke`, including a no-story result.
+
+SENSEX context and shadow decisions use new additive tables. NIFTY, BANKNIFTY
+and FINNIFTY tables and replay row shapes are unchanged. The config digest
+excludes the static provenance block and pins the old `constituents_available`
+value so the three earlier deterministic session ids do not move. SENSEX gets
+its own session id.
+
+The shadow path runs enrichment, sentiment, risk, decision and a direct Main
+Index policy call. It writes `SensexShadowDecision` rows with story ids, exact
+PermIDs, matched constituents and weights, sentiment inputs, `event_code`,
+`driver_key`, labelled RSI, unavailable chain context, and Risk, Decision and
+Main Index reason codes. It never calls position calculation, central clearance
+or Place Trade. There is no SENSEX proposal explanation table because there is
+no SENSEX proposal.
+
+### Synthetic session proof
+
+One complete synthetic session ran from 09:15 to 15:30 IST on 2026-12-03.
+There were no stored SENSEX routed stories, so the proof uses 75 labelled
+`synthetic_fill` stories and 5 labelled `synthetic_stale_fill` stories built
+from exact verified constituent PermIDs and weights.
+
+```text
+agents  22
+index   sensex (shadow)
+session sess-sensex-39772814f443ac6d
+ticks   1126 batches 16
+stored  routed 0 metadata_calls 0
+fills   75 labelled synthetic_fill
+stale   5 labelled synthetic_stale_fill
+context 2 rows
+shadow_decisions 16
+proposals 0 executions 0 exit_recorded True
+```
+
+### Verification, 2026-12-04 03:56 IST
+
+`python -m pytest -q --basetemp=.pytest-tmp`:
+
+```text
+235 passed, 6 warnings in 31.73s
+```
+
+`python -m ruff check .`:
+
+```text
+All checks passed!
+```
+
+All four self-test commands exited 0. NIFTY, BANKNIFTY and FINNIFTY each
+produced 16 proposals and 16 explanations. SENSEX produced 16 shadow decisions,
+zero proposals and zero executions.
+
+All four replay commands ran twice and compared byte-identical:
+
+```text
+nifty     rows 246
+banknifty rows 215
+finnifty  rows 219
+sensex    rows 147
+```
+
+`python scripts/index_runner.py --index sensex --explain-shadow 04495e07a2ce99c3150f52ff65a921607faac30beae00b286a395971129183c5`
+exited 0. It returned the stored shadow decision with `event_code=M:3F`,
+driver `P:4295873232|M:3F`, RSI labelled `fixture`, chain labelled
+`unavailable`, and `SHADOW_INDEX` in Main Index reason codes.
+
+`python scripts/index_runner.py --index sensex --explain anything` exited 2 and
+said SENSEX shadow mode has no TradeProposal.
+
+`python scripts/index_runner.py --index sensex --news-smoke` performed one real
+LSEG poll and recorded:
+
+```text
+sensex news_smoke no_story raw=0 routed=0
+```
+
+No story was fabricated to make the smoke test pass.
+
+CI: pending push.
+
+### Exact deviations from the Stage 7D prompt
+
+1. **The full-session proof is synthetic.** There were no stored SENSEX routed
+   stories, so the session uses labelled synthetic fills. A real full session
+   during market hours is still pending.
+2. **PermID resolution used both LSEG calls.** `discovery.search` returned the
+   RIC and instrument PermID. `content.symbol_conversion` returned the
+   IssuerOAPermID used for news routing. The 11-digit discovery PermID alone
+   cannot match a news `P:` code.
+3. **Published weights sum to 100.03.** That is the BSE page's rounded
+   arithmetic, not a recomputed weight.
+4. **The chain context is `unavailable`, not `fixture`.** No SENSEX option chain
+   is entitled and the BSE bhavcopy is an anti-bot page. No proposal is built.
+5. **Main Index reason codes come from a direct policy call.** No
+   `TradeProposal` or stored `IndexDecision` is created. The policy result is
+   evidence inside the shadow decision only.
+6. **Static provenance is excluded from config hashing.** The old
+   `constituents_available=false` value is pinned inside the digest so earlier
+   session ids stay stable. The real config value is `true` because the list is
+   now verified.
+7. **Self-test rows append across repeated runs.** Deterministic session ids
+   mean repeated self-tests can append agent output rows, so replay row counts
+   grow between verification rounds. Two consecutive replays are byte-identical
+   and no table shape changed.
+8. **No stored RSI series exists.** RSI is a labelled fixture. No
+   `stored_context` provider was built.
+
+### Known limitations
+
+1. Real SENSEX evidence is thin. Zero stored routed stories cannot support a
+   shadow decision from real news.
+2. No broker, market-data or LLM adapter exists.
+3. SENSEX remains shadow. No activation or live order is authorised.
+4. A real full-session run during market hours remains an observation item.
+5. The real SENSEX news-smoke poll returned no routed story. That is a
+   documented no-story result, not proof that SENSEX routing works live.
+
+### Exact next step
+
+Stage 7D is complete locally. Stage 8 begins only on a new instruction. A real
+full-session observation across all four indices remains pending market hours.
+
+---
+
 ## Findings that change later stages
 
 | # | Finding | Consequence |
@@ -1503,6 +1672,7 @@ started.
 | 23 | **A no-trade `TradeProposal` is still a stored contract.** Skipping its explanation makes `--explain` look broken and loses stale/RSI/Main Index/Central reasons. | Every NIFTY proposal is explained, including `NONE / lots=0`. Zero-lot proposals follow Main Index and Central for reason codes; no execution is produced. |
 | 24 | **A deterministic session id can be shared by different index runners.** NIFTY and BANKNIFTY self-tests used the same frozen clock and config hash, so their evidence mixed in one session. | Each later index group gets an explicit index-scoped session id. NIFTY keeps the Stage 7A id unchanged. |
 | 25 | **A recorded expiry can differ from the monthly rule.** FINNIFTY 25 Jan 2027 is a Monday, while the recorded rule is last Tuesday. No general holiday rule exists in the repo. | The FINNIFTY adapter uses last Tuesday only when it matches a recorded date and raises for the holiday-shifted month instead of guessing. |
+| 26 | **LSEG discovery PermID is not the news PermID.** `discovery.search` returns an instrument PermID, while news `P:` codes are 10-digit IssuerOAPermIDs from `symbol_conversion`. | SENSEX static constituents record both. Routing uses the OA PermID only. |
 
 ---
 
@@ -1510,7 +1680,7 @@ started.
 
 ### Immediate
 
-Stages 3, 4, 5 and 6 are complete. Stage 7A, 7B and 7C are complete locally. Stage 5 CI is green on
+Stages 3, 4, 5 and 6 are complete. Stage 7A, 7B, 7C and 7D are complete locally. Stage 5 CI is green on
 `56f7f36084a9a675f9cda2a016f13abad2195947`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47076834773
 Stage 6 CI is green on `04f28f21071bfaf9aa2c2567d08bf528b1d5887d`, run
@@ -1523,16 +1693,16 @@ Stage 7B CI is green on `bd7909df4e38157ae091a34e0d422db63abac196`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47207855979
 Stage 7C CI is green on `6d4849f3da61606be9c0b3a7e1069d4e7f568456`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47211567530
+Stage 7D CI is pending push.
 The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
 
-### Stage 7C, next
+### Stage 7D, next
 
-Stage 7C is complete locally. FINNIFTY enrichment, monthly config with the
-holiday-expiry guard, separate context and explanation tables, the full synthetic
-session, replay, explain and news-smoke all have passing tests. A real
-full-session run remains pending market hours. SENSEX begins only on a new
+Stage 7D is complete locally. Verified SENSEX static constituents, shadow
+decisions, explain-shadow, replay and news-smoke all have passing tests. A real
+full-session run remains pending market hours. Stage 8 begins only on a new
 instruction.
 
 ### Awaiting user decision, unchanged
@@ -1545,27 +1715,27 @@ instruction.
 | Item | Blocked by |
 |---|---|
 | MegaBull integration | No API documentation, key rejected. Parked by user. |
-| SENSEX constituents | `NotEntitled PE(9223)` on `0#.BSESN` |
+| SENSEX LSEG constituents | `NotEntitled PE(9223)` on `0#.BSESN`. Static BSE factsheet list is verified, so this no longer blocks shadow evidence. |
 | Intraday options backtest | No historical source. Record forward from Stage 5. |
 
 ---
 
 ## Last successful test
 
-**2026-12-04, 03:22 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 224
-passed, 6 warnings in 11.60s. `python -m ruff check .` passed. NIFTY, BANKNIFTY
-and FINNIFTY self-tests each ran a full 09:15 to 15:30 IST synthetic session
-with 16 proposals and 16 explanations. Replays were byte-identical for all
-three indexes. FINNIFTY `--explain` returned the zero-lot proposal with staged
-reason codes, and the missing id path exited non-zero. The previous local run
-was 214 passed after Stage 7B.
+**2026-12-04, 03:56 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 235
+passed, 6 warnings in 31.73s. `python -m ruff check .` passed. All four self-tests
+ran full 09:15 to 15:30 IST synthetic sessions. The three active indexes each
+produced 16 proposals and 16 explanations. SENSEX produced 16 shadow decisions,
+zero proposals and zero executions. All four replays were byte-identical.
+SENSEX `--explain-shadow` returned a stored decision, and `--explain` exited 2.
+The previous local run was 224 passed after Stage 7C.
 
 ---
 
 ## Exact next step
 
-**Stage 7C is complete locally. The next move is only on a new instruction.**
+**Stage 7D is complete locally. The next move is only on a new instruction.**
 Run a real full-session observation during market hours and record it before
-claiming a live NIFTY, BANKNIFTY or FINNIFTY session. SENSEX remains fourth and
-is not implemented. The ledger needs real broker fills before any outcome may
-be labelled live. No Stage 8, 9 or 10 code was started.
+claiming a live NIFTY, BANKNIFTY or FINNIFTY session. SENSEX remains shadow. The
+ledger needs real broker fills before any outcome may be labelled live. No
+Stage 8, 9 or 10 code was started.
