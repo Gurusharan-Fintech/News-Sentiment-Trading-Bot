@@ -10,6 +10,11 @@ data/db/*
 data/cache/*
 !data/cache/.gitkeep
 
+# Official NSE bhavcopy downloads. Large and regenerable; keep the audit manifests.
+data/bhavcopy/*
+!data/bhavcopy/manifest.csv
+!data/bhavcopy/manifest_summary.json
+
 # Logs. heartbeat.log is proof the scheduler fired, not source.
 logs/*
 !logs/.gitkeep

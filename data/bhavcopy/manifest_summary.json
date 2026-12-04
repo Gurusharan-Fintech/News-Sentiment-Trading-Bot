@@ -1,0 +1,20 @@
+{
+  "start": "2025-09-01",
+  "end": "2026-12-04",
+  "source": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_YYYYMMDD_F_0000.csv.zip",
+  "referer": "https://www.nseindia.in/",
+  "archive_verified_trading_days": 311,
+  "manifest_rows": 311,
+  "failed_rows": 0,
+  "missing_files": [],
+  "no_file_dates": [
+    "2025-10-02",
+    "2025-10-22",
+    "2025-11-05",
+    "2025-12-25"
+  ],
+  "holiday_api_only_date_with_valid_file": "2025-10-21",
+  "total_bytes": 379220685,
+  "reference_file_sha256": "30570556627c9cde398125e3fe1a30844040ca8c15a7ea5cadf879238d890d59",
+  "reference_file_rows": 38004
+}
