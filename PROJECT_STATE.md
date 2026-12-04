@@ -2,12 +2,13 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05 01:03:15 IST (2026-12-04T19:33:15Z). Computed, not
-converted by hand. The machine runs UTC+8; the market runs IST.
+Last updated: 2026-12-05T02:48:19+05:30 (2026-12-04T21:18:09.842044Z). Computed,
+not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 extension gate. LSEG Desktop opened, but the vendor rejected
-the required `oldToNew` ordering for the 15-month archive window. The gate
-stopped before any news export or new result. The state-only CI run is green.
+Updated by: Stage 8 extension live archive fetch and metadata builder. The
+handshake opened and the PermID query was verified, but the long query run hit
+a vendor `ReadTimeout` and the session then dropped. The builder is now
+resumable with bounded retries. No extension validation or report was produced.
 
 ---
 
@@ -63,11 +64,12 @@ and net edge is negative. Stage 9 and intraday data purchase are stopped.
 
 Stage 8 extension — **BLOCKED before any new result.** The first check found no
 larger stored-news source, and a later input contained only placeholders. The
-current attempt opened LSEG Desktop successfully, but the vendor rejected the
-required `oldToNew` ordering for the 2025-09-01 to 2026-12-05 archive window.
-No news export, extension database, validation or new report was produced.
-Stage 8 code is byte-identical to commit `8492351`. The original two-pair STOP
-report remains the headline result and is unchanged.
+`oldToNew` archive blocker was superseded by user approval; the archive fetch
+then succeeded with `newToOld` and produced 38,092 stories. The later metadata
+build hit a vendor `ReadTimeout` and LSEG Desktop stopped answering. No extension
+database, validation or new report was produced. Stage 8 code is byte-identical
+to commit `8492351`. The original two-pair STOP report remains the headline
+result and is unchanged.
 
 ---
 
@@ -2242,22 +2244,21 @@ The data gate passed with restored LSEG Desktop and 311 verified bhavcopy files.
 The stage-one result is hit rate 0.5, Wilson 95 percent interval 0.094531 to
 0.905469, baseline 0.5 and net edge -1.343626 percent. No Stage 9 work.
 
-### Stage 8 extension, blocked
+### Stage 8 extension, blocked on session
 
-No larger stored-news source was found, then an input used literal placeholders.
-The latest attempt opened LSEG Desktop, but the vendor rejected the required
-`oldToNew` ordering for the 2025-09-01 to 2026-12-05 archive window. Stage 8
-code is byte-identical to `8492351`, tests are green and Ruff is clean, but no
-extension validation or new report can be produced without an approved fetch
-method or a real export. The original STOP result stands.
+The archive fetch is complete with the approved `newToOld` contract. The
+metadata builder is resumable and tested, but the live PermID query run hit a
+vendor `ReadTimeout` and LSEG Desktop stopped answering `localhost:9000`. Stage 8
+code is byte-identical to `8492351`, tests are green and Ruff is clean. No
+extension validation or new report exists. The original STOP result stands.
 
 ### Awaiting user decision, unchanged
 
 1. Dhan sandbox starting balance: query `GET /fundlimit` with a sandbox token.
 2. Shadow agent logging depth: full proposals, or counts only?
-3. Stage 8 extension archive fetch method. `oldToNew` is rejected for archive
-   headlines; `newToOld` is a different paging contract and is not a silent
-   substitute.
+3. ~~Stage 8 extension archive fetch method.~~ Closed. The user approved
+   `newToOld` backward paging and the archive fetch succeeded. The remaining
+   blocker is LSEG Desktop availability during the PermID metadata query run.
 
 ### Blocked, unchanged
 
@@ -2271,22 +2272,114 @@ method or a real export. The original STOP result stands.
 
 ## Last successful test
 
-**2026-12-05, 00:56:26 IST.** The project virtual environment ran
-`python -m pytest -q --basetemp=.pytest-tmp-lseg-archive-20261205T0056IST tests`:
-241 passed, 6 warnings in 17.21s. The same environment ran
+**2026-12-05, 02:48 IST.** The project virtual environment ran
+`python -m pytest -q --basetemp=.pytest-tmp-extension-resume-final-20261205T0522 tests`:
+248 passed, 6 warnings in 54.93s. The same environment ran
 `python -m ruff check .` and reported `All checks passed!`. Stage 8 `--report`
 and `--replay` were not rerun during the blocked extension, because the archive
-fetch failed and the headline report must not be overwritten. CI is green on
-`b42c64fbed5b20a0108fcdf61363a6ef9941df08`, run
-https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47409207334
+metadata build failed and the headline report must not be overwritten. CI is
+green on `50a2d48`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47409899748
+
+---
+
+## Stage 8 extension — approved archive fetch succeeded, metadata build blocked by session
+
+**Status on 2026-12-04T21:18:09Z: no new report.** The original STOP result is
+unchanged. The approved `newToOld` archive contract is now in force. No Stage 9,
+broker, live order, LLM provider or intraday backtest work was done.
+
+### Approved fetch and verification
+
+The LSEG handshake was retried at the user's request and opened:
+
+```text
+start_utc 2026-12-04T21:04:44.046563+00:00
+session_state_open True
+state = OpenState.Opened
+end_utc 2026-12-04T21:04:52.734423+00:00
+```
+
+The PermID query the builder depends on was verified with a real data call:
+
+```text
+start_utc 2026-12-04T21:05:16.852958+00:00
+query (P:4295873232) AND source:RTRS
+shape (10, 3)
+columns ['headline', 'storyId', 'sourceCode']
+index_tz None
+index_min 2026-11-27 05:05:29
+index_max 2026-12-04 09:51:06.223000
+end_utc 2026-12-04T21:05:26.808133+00:00
+```
+
+`scripts/fetch_news_archive.py` produced `data/news/lseg_reuters_archive.csv`
+with 19 pages, 44,543 raw rows and 38,092 unique Reuters story ids. The CSV is
+gitignored. The tracked manifest records the query, bounds, counts and SHA256
+`82ab7400aa19198000880485fa33c126388d333a1e631013b5546b0e68a5f259`.
+`rules.md` 3.3 and `docs/LSEG-SYNTAX.md` now distinguish recent `oldToNew`
+windows from archive `newToOld` windows.
+
+### Metadata builder blocker
+
+`scripts/build_stage8_extension_db.py` was rewritten to derive metadata from
+constituent PermID query membership, because one `Definition` call per story
+timed out and exceeded the documented call budget. The first live build loaded
+news into the separate database, then failed during the 67 PermID queries:
+
+```text
+An error occurred while requesting URL('http://localhost:9000/api/rdp/data/news/v1/headlines?query=%28P%3A4295873131%29+AND+source%3ARTRS&limit=100&dateFrom=2026-09-01T00%3A00%3A00%2B00%3A00&dateTo=2026-09-07T06%3A32%3A57%2B00%3A00&sort=newToOld').
+ReadTimeout('timed out')
+httpx.ReadTimeout: timed out
+```
+
+A follow-up handshake at `2026-12-04T21:16:12.919158+00:00` failed with the same
+`localhost:9000` `ReadTimeout` and a refused `localhost:9060` connection.
+Workspace processes were running and responding, but the API was not reachable.
+No extension validation, report id, replay or labelled result was produced.
+
+The builder now writes `data/stage8_extension/permid_query_evidence.json` after
+each completed PermID, retries each transient vendor failure up to three times,
+and supports `--resume` to skip completed queries. The first failed run had no
+partial evidence, so a clean rerun is required.
+
+### Verification after the refactor
+
+```text
+git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff --exit-code 8492351 -- src/app/backtest.py scripts/backtest_runner.py
+diff_exit=0
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-extension-resume-final-20261205T0522" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+248 passed, 6 warnings in 54.93s
+```
+
+The six warnings are the recorded NumPy `Timedelta` deprecation warnings in
+existing Stage 4 tests. No new warning was introduced.
+
+### Exact next step
+
+Wait for LSEG Desktop to answer `localhost:9000` again, verify the handshake with
+a real data call, then run:
+
+```text
+python scripts/build_stage8_extension_db.py
+```
+
+If the session drops during the PermID queries, rerun with `--resume`. After the
+extension database and validation file exist, run
+`scripts/run_stage8_extension.py`, confirm the new report id differs from
+`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`, apply the
+STOP rule, update this state file with the CI URL, then commit. Do not buy
+intraday data, start Stage 9, tune the headline result or claim a live session.
 
 ---
 
 ## Exact next step
 
-**Stage 8 stage one is complete with STOP. The extension is blocked.** Get a new
-instruction on the LSEG archive fetch method, or supply a real export. Do not
-silently replace `oldToNew` with `newToOld`, buy intraday data or start Stage 9.
-After a valid source is verified, rerun the same unchanged code as a separate
-labelled result. Stage 10 remains unstarted. No live trading or broker access
-is authorised.
+**Stage 8 stage one is complete with STOP. The extension is blocked only on the
+LSEG Desktop session.** The archive fetch is complete and verified. The builder
+is resumable, but no extension database, validation or report has been produced.
+Do not start Stage 9, activate trading or claim a live session.

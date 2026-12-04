@@ -15,6 +15,10 @@ data/bhavcopy/*
 !data/bhavcopy/manifest.csv
 !data/bhavcopy/manifest_summary.json
 
+# LSEG news exports. Regenerable and carry vendor content; keep the manifest.
+data/news/*.csv
+!data/news/*_manifest.json
+
 # Logs. heartbeat.log is proof the scheduler fired, not source.
 logs/*
 !logs/.gitkeep

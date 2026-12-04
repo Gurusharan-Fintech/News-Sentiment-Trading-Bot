@@ -131,16 +131,28 @@ Returns columns `headline`, `storyId`, `sourceCode`, indexed by `versionCreated`
 
 **Timestamps are UTC.** Confirmed against an RBI release published at 09:00 IST and stamped 03:30. Convert to IST at the display boundary only.
 
-**Date semantics are counter-intuitive and this matters.** With the default `newToOld`, `start` is ignored. The call returns the most recent `count` stories at or before `end`. To page through history:
+**Date semantics are counter-intuitive and this matters.** With the default `newToOld`, `start` is ignored. The call returns the most recent `count` stories at or before `end`.
+
+There are two paging contracts, verified on 2026-12-05. For a **recent** window, `oldToNew` works and the cursor moves forward:
 
 ```python
-# correct: step the cursor forward
 df = ld.news.get_headlines(query=q, start=cursor, end=window_end,
                            count=2500, order_by="oldToNew")
 cursor = df.index.max() + pd.Timedelta(seconds=1)
 ```
 
-Measured: `start` alone returns the latest stories. `end` alone returns the most recent before `end`. Both together behave like `end` alone unless `order_by="oldToNew"`.
+For an **archive** window, LSEG rejects `oldToNew` with `LDError 400 | Old-to-New sort order is not allowed for archive headlines. Use another sort order instead.` Use `newToOld` and move the cursor backwards:
+
+```python
+df = ld.news.get_headlines(query=q, start=window_start, end=cursor,
+                           count=2500, order_by="newToOld")
+# index is tz-naive UTC; localise before taking min
+cursor = df.index.min().tz_localize("UTC") - pd.Timedelta(seconds=1)
+```
+
+Stop on an empty page or when `cursor <= window_start`. Collapse overlaps by story id, not by timestamp. `scripts/fetch_news_archive.py` implements the archive contract.
+
+Measured: `start` alone returns the latest stories. `end` alone returns the most recent before `end`. Both together behave like `end` alone unless `order_by="oldToNew"` on a recent window.
 
 **Responses truncate silently at the limit.** They do not raise. Always assert that the returned window covers the requested window.
 

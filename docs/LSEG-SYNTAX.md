@@ -62,6 +62,36 @@ SENSEX fails with `Access Denied: User req to PE(9223)`. That is an entitlement 
 
 ---
 
+## 3A. News archive paging
+
+Verified on 2026-12-05. `ld.news.get_headlines` accepts `order_by="oldToNew"` on a recent window. On an archive window it fails with:
+
+```text
+lseg.data._errors.LDError: Error code 400 | Old-to-New sort order is not allowed for archive headlines. Use another sort order instead.
+```
+
+For archive history, use `newToOld` with a backward cursor:
+
+```python
+import lseg.data as ld
+
+ld.open_session()
+frame = ld.news.get_headlines(
+    query="(G:5B) AND source:RTRS",
+    start=window_start,
+    end=cursor,
+    count=2500,
+    order_by="newToOld",
+)
+# The index is tz-naive but its values are UTC.
+frame.index = frame.index.tz_localize("UTC")
+cursor = frame.index.min() - pd.Timedelta(seconds=1)
+```
+
+Stop on an empty page or when `cursor <= window_start`. Collapse page overlaps by `storyId`, not by timestamp. `scripts/fetch_news_archive.py` implements this contract and records the raw, timestamp-deduplicated and story-id-deduplicated row counts in a manifest.
+
+---
+
 ## 4. Fundamentals: what works
 
 Confirmed working on `HDBK.NS`:
