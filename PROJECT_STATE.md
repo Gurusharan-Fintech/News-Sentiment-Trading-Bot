@@ -2,7 +2,7 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 03:56 IST (2026-12-03T22:26:25Z). Computed, not
+Last updated: 2026-12-04 22:24 IST (2026-12-04T16:54:44Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 7D SENSEX shadow index group session.
@@ -1597,7 +1597,9 @@ sensex news_smoke no_story raw=0 routed=0
 
 No story was fabricated to make the smoke test pass.
 
-CI: pending push.
+CI: green on commit `1dfd46f5f692b8f79836b13b73da2d5236a4cbdd`.
+Run: https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47381039094
+A documentation-only follow-up commit records this URL.
 
 ### Exact deviations from the Stage 7D prompt
 
@@ -1693,7 +1695,8 @@ Stage 7B CI is green on `bd7909df4e38157ae091a34e0d422db63abac196`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47207855979
 Stage 7C CI is green on `6d4849f3da61606be9c0b3a7e1069d4e7f568456`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47211567530
-Stage 7D CI is pending push.
+Stage 7D CI is green on `1dfd46f5f692b8f79836b13b73da2d5236a4cbdd`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47381039094
 The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
