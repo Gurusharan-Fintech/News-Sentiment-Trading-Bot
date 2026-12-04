@@ -2,12 +2,12 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05 00:40:32 IST (2026-12-04T19:10:32Z). Computed, not
+Last updated: 2026-12-05 00:56:26 IST (2026-12-04T19:26:26Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 extension gate. The supplied input was still placeholder
-text, so the gate stopped before validation or a new result. The state-only CI
-run is green.
+Updated by: Stage 8 extension gate. LSEG Desktop opened, but the vendor rejected
+the required `oldToNew` ordering for the 15-month archive window. The gate
+stopped before any news export or new result.
 
 ---
 
@@ -62,11 +62,12 @@ rate of 0.5 with a Wilson 95 percent interval that includes the 0.5 baseline,
 and net edge is negative. Stage 9 and intraday data purchase are stopped.
 
 Stage 8 extension — **BLOCKED before any new result.** The first check found no
-larger stored-news source in the project, the WorkBuddy workspace or the current
-SQLite database. The next input message still contained only placeholder text
-for the path, source name and UTC bounds. Stage 8 code is byte-identical to
-commit `8492351`. The original two-pair STOP report remains the headline result
-and is unchanged.
+larger stored-news source, and a later input contained only placeholders. The
+current attempt opened LSEG Desktop successfully, but the vendor rejected the
+required `oldToNew` ordering for the 2025-09-01 to 2026-12-05 archive window.
+No news export, extension database, validation or new report was produced.
+Stage 8 code is byte-identical to commit `8492351`. The original two-pair STOP
+report remains the headline result and is unchanged.
 
 ---
 
@@ -2010,6 +2011,68 @@ CI is green on commit `71dbf5167ef3d05067242b920e65f2235165a782`:
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47405285915
 No extension result was produced.
 
+### LSEG archive ordering blocker, 2026-12-05 00:56:26 IST
+
+The LSEG Desktop session opened and a real news call was made. Exact session
+evidence:
+
+```text
+gate_start_utc 2026-12-04T19:25:33.150133+00:00
+session_state DesktopSession
+		name = workspace
+		connection = DesktopConnection
+		stream_auto_reconnection = True
+		handshake_url = http://localhost:9000/api/handshake
+		state = OpenState.Opened
+		session_id = 0
+		logger_name = sessions.desktop.workspace.0
+```
+
+The required call used the documented query, a 2025-09-01 archive window,
+`count=10` for the gate and `order_by="oldToNew"`. It failed:
+
+```text
+lseg.data._errors.LDError: Error code 400 | Old-to-New sort order is not allowed for archive headlines. Use another sort order instead.
+```
+
+Three follow-up calls isolated the problem without changing the fetch method:
+
+```text
+recent_oldToNew ok shape (10, 3) index_tz None
+recent_oldToNew bounds 2026-12-01T00:13:51 to 2026-12-01T02:18:38
+archive_newToOld ok shape (10, 3) index_tz None
+archive_newToOld bounds 2025-09-01T22:43:51.309000 to 2025-09-01T23:56:19.614000
+archive_default ok shape (10, 3) index_tz None
+archive_default bounds 2025-09-01T22:43:51.309000 to 2025-09-01T23:56:19.614000
+```
+
+Vendor indexes are tz-naive and were to be localised as UTC at the boundary.
+They were not written to a CSV because the fetch method required by the task
+cannot cover the archive window. `newToOld` returns archive rows, but silently
+substituting it would change the paging contract and is not allowed without a
+new instruction. This also means `rules.md` 3.3 needs a correction: `oldToNew`
+works for the recent window tested here, but not for the archive window
+requested in this extension.
+
+No `data/news/lseg_reuters_15m.csv`, manifest, extension database, extension
+validation file or new report was created. The original files were untouched.
+
+The code identity gate was rerun:
+
+```text
+git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff --exit-code 8492351 -- src/app/backtest.py scripts/backtest_runner.py
+diff_exit=0
+```
+
+The full suite and lint were rerun with the project virtual environment:
+
+```text
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-lseg-archive-20261205T0056IST" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+241 passed, 6 warnings in 17.21s
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+```
+
 ### Code identity gate, passed
 
 Command:
@@ -2097,12 +2160,13 @@ No extension result was produced.
 
 ### Exact next step
 
-Replace the three placeholders with a real absolute path or dataset name, a
-real named source and real ISO UTC bounds. Validate those added rows first,
-confirm the code identity gate again, then produce a separate labelled report
-with a new report id. Do not touch the original validation or report files. Do
-not buy intraday data, start Stage 9, tune the classifier, activate trading or
-claim a live session.
+Get a new instruction on the LSEG archive fetch method. `oldToNew` is rejected
+for the requested archive window, and `newToOld` is a different paging contract.
+Once an approved method or a real vendor export is supplied, validate those
+rows first, confirm the code identity gate again, then produce a separate
+labelled report with a new report id. Do not touch the original validation or
+report files. Do not buy intraday data, start Stage 9, tune the classifier,
+activate trading or claim a live session.
 
 ---
 
@@ -2176,16 +2240,20 @@ The stage-one result is hit rate 0.5, Wilson 95 percent interval 0.094531 to
 
 ### Stage 8 extension, blocked
 
-No larger stored-news source was found. The next input attempt used literal
-placeholders for path, source name and UTC bounds, so it was not a source.
-Stage 8 code is byte-identical to `8492351`, tests are green and Ruff is clean,
-but no extension validation or new report can be produced without a real input.
-The original STOP result stands.
+No larger stored-news source was found, then an input used literal placeholders.
+The latest attempt opened LSEG Desktop, but the vendor rejected the required
+`oldToNew` ordering for the 2025-09-01 to 2026-12-05 archive window. Stage 8
+code is byte-identical to `8492351`, tests are green and Ruff is clean, but no
+extension validation or new report can be produced without an approved fetch
+method or a real export. The original STOP result stands.
 
 ### Awaiting user decision, unchanged
 
 1. Dhan sandbox starting balance: query `GET /fundlimit` with a sandbox token.
 2. Shadow agent logging depth: full proposals, or counts only?
+3. Stage 8 extension archive fetch method. `oldToNew` is rejected for archive
+   headlines; `newToOld` is a different paging contract and is not a silent
+   substitute.
 
 ### Blocked, unchanged
 
@@ -2199,22 +2267,22 @@ The original STOP result stands.
 
 ## Last successful test
 
-**2026-12-05, 00:35:06 IST.** The project virtual environment ran
-`python -m pytest -q --basetemp=.pytest-tmp-placeholder-20261205T0035IST tests`:
-241 passed, 6 warnings in 39.68s. The same environment ran
+**2026-12-05, 00:56:26 IST.** The project virtual environment ran
+`python -m pytest -q --basetemp=.pytest-tmp-lseg-archive-20261205T0056IST tests`:
+241 passed, 6 warnings in 17.21s. The same environment ran
 `python -m ruff check .` and reported `All checks passed!`. Stage 8 `--report`
-and `--replay` were not rerun during the blocked extension, because the input
-is placeholder text and the headline report must not be overwritten. CI is
-green on `71dbf5167ef3d05067242b920e65f2235165a782`, run
+and `--replay` were not rerun during the blocked extension, because the archive
+fetch failed and the headline report must not be overwritten. CI was green on
+`71dbf5167ef3d05067242b920e65f2235165a782`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47405285915
 
 ---
 
 ## Exact next step
 
-**Stage 8 stage one is complete with STOP. The extension is blocked.** Replace
-the literal placeholders with a real absolute path or dataset name, a real
-named source and real ISO UTC bounds. Do not buy intraday data and do not start
-Stage 9. After the source is verified, rerun the same unchanged code as a
-separate labelled result. Stage 10 remains unstarted. No live trading or broker
-access is authorised.
+**Stage 8 stage one is complete with STOP. The extension is blocked.** Get a new
+instruction on the LSEG archive fetch method, or supply a real export. Do not
+silently replace `oldToNew` with `newToOld`, buy intraday data or start Stage 9.
+After a valid source is verified, rerun the same unchanged code as a separate
+labelled result. Stage 10 remains unstarted. No live trading or broker access
+is authorised.
