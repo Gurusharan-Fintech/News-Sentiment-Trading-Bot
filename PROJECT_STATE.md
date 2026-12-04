@@ -2,11 +2,11 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05 00:24:11 IST (2026-12-04T18:54:11Z). Computed, not
+Last updated: 2026-12-05 00:36:20 IST (2026-12-04T19:06:20Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 extension gate. Blocked before a new result because the
-larger stored-news source was not found. The state-only CI run is green.
+Updated by: Stage 8 extension gate. The supplied input was still placeholder
+text, so the gate stopped before validation or a new result.
 
 ---
 
@@ -60,10 +60,12 @@ restored and 311 verified NSE bhavcopy files were supplied. The result is a hit
 rate of 0.5 with a Wilson 95 percent interval that includes the 0.5 baseline,
 and net edge is negative. Stage 9 and intraday data purchase are stopped.
 
-Stage 8 extension — **BLOCKED before any new result.** The supplied larger
-stored-news source was not found in the project, the WorkBuddy workspace or the
-current SQLite database. Stage 8 code is byte-identical to commit `8492351`.
-The original two-pair STOP report remains the headline result and is unchanged.
+Stage 8 extension — **BLOCKED before any new result.** The first check found no
+larger stored-news source in the project, the WorkBuddy workspace or the current
+SQLite database. The next input message still contained only placeholder text
+for the path, source name and UTC bounds. Stage 8 code is byte-identical to
+commit `8492351`. The original two-pair STOP report remains the headline result
+and is unchanged.
 
 ---
 
@@ -1960,6 +1962,49 @@ id, replay or tuning was produced. The headline report
 `57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc` remains
 unchanged, and the original STOP conclusion is not softened.
 
+### Second input attempt, 2026-12-05 00:35:06 IST
+
+The next extension prompt did not supply a real source. All three required
+fields were literal placeholders:
+
+```text
+Supplied news source: [ABSOLUTE PATH OR DATASET NAME]
+Named source: [OFFICIAL VENDOR OR EXPORT NAME]
+UTC bounds: [START UTC] to [END UTC]
+```
+
+Exact checks:
+
+```text
+literal_source_path C:\Users\gurus\OneDrive\Documents\HKUST\News Sentiment Trading Bot\[ABSOLUTE PATH OR DATASET NAME]
+literal_source_exists False
+literal_source_is_file False
+start parse_error ValueError Invalid isoformat string: '[START UTC]'
+end parse_error ValueError Invalid isoformat string: '[END UTC]'
+```
+
+The placeholder path does not exist, the source name is not an official vendor
+or export name, and the bounds are not ISO UTC instants. Converting these
+strings into a dataset would invent facts. The gate therefore stopped before
+validation evidence, a new report id, a replay or any tuning. No original file
+was overwritten.
+
+The code identity gate was rerun:
+
+```text
+git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff --exit-code 8492351 -- src/app/backtest.py scripts/backtest_runner.py
+diff_exit=0
+```
+
+The full suite and lint were rerun with the project virtual environment:
+
+```text
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-placeholder-20261205T0035IST" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+241 passed, 6 warnings in 39.68s
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+```
+
 ### Code identity gate, passed
 
 Command:
@@ -2047,11 +2092,12 @@ No extension result was produced.
 
 ### Exact next step
 
-Supply the larger stored-news source with its absolute path, named source and
-UTC date bounds. Validate those added rows first, confirm the code identity gate
-again, then produce a separate labelled report with a new report id. Do not
-touch the original validation or report files. Do not buy intraday data, start
-Stage 9, tune the classifier, activate trading or claim a live session.
+Replace the three placeholders with a real absolute path or dataset name, a
+real named source and real ISO UTC bounds. Validate those added rows first,
+confirm the code identity gate again, then produce a separate labelled report
+with a new report id. Do not touch the original validation or report files. Do
+not buy intraday data, start Stage 9, tune the classifier, activate trading or
+claim a live session.
 
 ---
 
@@ -2125,10 +2171,11 @@ The stage-one result is hit rate 0.5, Wilson 95 percent interval 0.094531 to
 
 ### Stage 8 extension, blocked
 
-No larger stored-news source was found. Stage 8 code is byte-identical to
-`8492351`, tests are green and Ruff is clean, but no extension validation or
-new report can be produced without the supplied input. The original STOP
-result stands.
+No larger stored-news source was found. The next input attempt used literal
+placeholders for path, source name and UTC bounds, so it was not a source.
+Stage 8 code is byte-identical to `8492351`, tests are green and Ruff is clean,
+but no extension validation or new report can be produced without a real input.
+The original STOP result stands.
 
 ### Awaiting user decision, unchanged
 
@@ -2147,24 +2194,22 @@ result stands.
 
 ## Last successful test
 
-**2026-12-05, 00:17:41 IST.** The project virtual environment ran
-`python -m pytest -q --basetemp=.pytest-tmp-extension-20261205T1845Z tests`:
-241 passed, 6 warnings in 17.37s. The same environment ran
-`python -m ruff check .` and reported `All checks passed!`. The existing
-`.pytest-tmp` directory could not be reused because the WorkBuddy safe-delete
-guard blocked pytest from clearing 503 files; that is an environment guard,
-not a code failure. Stage 8 `--report` and `--replay` were not rerun during the
-blocked extension, because the new input source is missing and the headline
-report must not be overwritten. CI is green on
-`9dc26039cb68741303bd8ce81814d533a9bd53b0`, run
+**2026-12-05, 00:35:06 IST.** The project virtual environment ran
+`python -m pytest -q --basetemp=.pytest-tmp-placeholder-20261205T0035IST tests`:
+241 passed, 6 warnings in 39.68s. The same environment ran
+`python -m ruff check .` and reported `All checks passed!`. Stage 8 `--report`
+and `--replay` were not rerun during the blocked extension, because the input
+is placeholder text and the headline report must not be overwritten. CI was
+green on `9dc26039cb68741303bd8ce81814d533a9bd53b0`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47402364998
 
 ---
 
 ## Exact next step
 
-**Stage 8 stage one is complete with STOP. The extension is blocked.** Supply
-the larger stored-news source with its absolute path, named source and UTC date
-bounds. Do not buy intraday data and do not start Stage 9. After the source is
-verified, rerun the same unchanged code as a separate labelled result. Stage 10
-remains unstarted. No live trading or broker access is authorised.
+**Stage 8 stage one is complete with STOP. The extension is blocked.** Replace
+the literal placeholders with a real absolute path or dataset name, a real
+named source and real ISO UTC bounds. Do not buy intraday data and do not start
+Stage 9. After the source is verified, rerun the same unchanged code as a
+separate labelled result. Stage 10 remains unstarted. No live trading or broker
+access is authorised.
