@@ -2,7 +2,7 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 23:42 IST (2026-12-04T18:12:42Z). Computed, not
+Last updated: 2026-12-04 23:54 IST (2026-12-04T18:24:28Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 8 stage-one backtest. Result produced after the data gate passed.
@@ -1860,7 +1860,7 @@ windows. BANKNIFTY and FINNIFTY clusters are thin. Stage 7's five-story
 threshold and signed cluster formula were unchanged.
 
 ```text
-report_id 02e240af846c3aa1c3022d795d92ff69a8be581a659e7247930b8ddd33c70881
+report_id 57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc
 sample_size 2
 hits 1
 hit_rate 0.500000
@@ -1879,6 +1879,13 @@ Stage 9 work are authorised.
 `--report` ran twice with byte-identical stdout and byte-identical JSON.
 `--replay <report_id>` ran twice with byte-identical stdout. Replay prints a
 stored report and calls no classifier, model, broker or live vendor.
+
+CI is green on commit `8492351e4838214625aba756634634dd2303e75a`:
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47397199165
+Two earlier Stage 8 CI runs failed because tests used the gitignored local
+SQLite database and then the gitignored bhavcopy zips. The tracked SQL fixture
+and manifest-only lot evidence fixed both. A documentation-only commit records
+this URL.
 
 ### Look-ahead quantification
 
@@ -1912,6 +1919,13 @@ uses post-publication enrichment. It is labelled, not hidden.
    metadata added hours after publication. The lag is quantified above.
 7. **The earlier gate blockers remain in this section as history.** They are not
    current blockers.
+8. **The report reads audited manifest rows for bhavcopy evidence.** The zips
+   are gitignored and absent from CI. `manifest.csv` carries the verified file
+   name, SHA256, CSV member, row count and lot counts. The one-off validation
+   against all 311 zips was completed before the result.
+9. **Tests use a tracked SQL fixture.** The gitignored SQLite database cannot be
+   used in CI. The fixture contains only the 40 real stories and 84 constituent
+   rows used by the report.
 
 ### Known limitations
 
@@ -1982,6 +1996,8 @@ Stage 7C CI is green on `6d4849f3da61606be9c0b3a7e1069d4e7f568456`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47211567530
 Stage 7D CI is green on `1dfd46f5f692b8f79836b13b73da2d5236a4cbdd`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47381039094
+Stage 8 CI is green on `8492351e4838214625aba756634634dd2303e75a`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47397199165
 The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
 blocker. Check that `session.log` contains `premarket.armed override=false` and
 `premarket.written` for the session's trade date, and record it here.
