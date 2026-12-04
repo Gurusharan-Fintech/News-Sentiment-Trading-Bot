@@ -2,12 +2,12 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05 00:56:26 IST (2026-12-04T19:26:26Z). Computed, not
+Last updated: 2026-12-05 01:03:15 IST (2026-12-04T19:33:15Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 8 extension gate. LSEG Desktop opened, but the vendor rejected
 the required `oldToNew` ordering for the 15-month archive window. The gate
-stopped before any news export or new result.
+stopped before any news export or new result. The state-only CI run is green.
 
 ---
 
@@ -2073,6 +2073,10 @@ The full suite and lint were rerun with the project virtual environment:
 All checks passed!
 ```
 
+CI is green on commit `b42c64fbed5b20a0108fcdf61363a6ef9941df08`:
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47409207334
+No news export, extension database, validation or result was produced.
+
 ### Code identity gate, passed
 
 Command:
@@ -2272,9 +2276,9 @@ method or a real export. The original STOP result stands.
 241 passed, 6 warnings in 17.21s. The same environment ran
 `python -m ruff check .` and reported `All checks passed!`. Stage 8 `--report`
 and `--replay` were not rerun during the blocked extension, because the archive
-fetch failed and the headline report must not be overwritten. CI was green on
-`71dbf5167ef3d05067242b920e65f2235165a782`, run
-https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47405285915
+fetch failed and the headline report must not be overwritten. CI is green on
+`b42c64fbed5b20a0108fcdf61363a6ef9941df08`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47409207334
 
 ---
 
