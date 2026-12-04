@@ -2,10 +2,10 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 22:40 IST (2026-12-04T17:10:16Z). Computed, not
+Last updated: 2026-12-04 22:52 IST (2026-12-04T17:22:55Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 data validation blocker. No backtest result was produced.
+Updated by: Stage 8 data gate retry. Still blocked. No backtest result was produced.
 
 ---
 
@@ -1735,6 +1735,82 @@ Restore LSEG Desktop access and either restore NSE bhavcopy access or supply a
 verified local bhavcopy file set with named source dates. Then rerun the data
 validation gate. Do not build the Stage 8 runner or report before that gate
 passes. No intraday data purchase is authorised.
+
+### Gate retry, 2026-12-04 22:52 IST
+
+The correction prompt was followed. No runner, test or report was created.
+
+**LSEG retry.** Command: Python 3.13.14 from
+`C:\Users\gurus\.venvs\lseg-trader`, with `ld.open_session()`,
+`ld.session.get_default()` and a real `ld.get_data('.NSEI',
+fields=['TR.PriceClose'])` call. Exact evidence:
+
+```text
+gate_start_utc 2026-12-04T17:20:38.381480+00:00
+open_session returned
+state = OpenState.Closed
+handshake_url = http://localhost:9000/api/handshake
+data_call_utc 2026-12-04T17:21:50.164180+00:00
+gate_error_utc 2026-12-04T17:21:51.676678+00:00
+ValueError Session is not opened. Can't send any request
+```
+
+Client errors from the same call:
+
+```text
+ReadTimeout http://localhost:9000/api/status
+ReadTimeout http://localhost:9000/api/status
+ConnectError http://localhost:9060/api/status [WinError 10061]
+Error: no proxy address identified.
+Check if Desktop is running.
+ReadTimeout http://localhost:9000/api/handshake
+Error on handshake url http://localhost:9000/api/handshake : ReadTimeout('timed out')
+```
+
+`open_session()` returned without opening the session. The data call did not
+return a row. Workspace was not killed or restarted. LSEG index price coverage,
+missing days, duplicate rows and D+1 closes remain unverified.
+
+**NSE retry.** Command: `requests.Session()` with browser User-Agent,
+`Accept`, `Accept-Language` and `Referer: https://www.nseindia.com/`, then the
+documented URL for 2026-12-01:
+
+```text
+https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_20261201_F_0000.csv.zip
+```
+
+Exact evidence:
+
+```text
+gate_start_utc 2026-12-04T17:22:12.602713+00:00
+home 403 368 text/html
+bhavcopy 403 480 text/html
+sha256 f4485a7385c2f7827aa76b0e703c25f5d5671f6555b42d04cbd5f93dc6ef0f6b
+body_head <HTML><HEAD><TITLE>Access Denied</TITLE>
+gate_end_utc 2026-12-04T17:22:15.107455+00:00
+```
+
+The 480-byte response is HTML, not a CSV zip. It was rejected. No contract row,
+expiry, open interest or board lot was obtained. Contract continuity, lot-size
+observed values and observed changes remain unverified.
+
+**Local bhavcopy check.** `data/bhavcopy/` does not exist. A recursive search for
+`**/*bhav*` under the project found no files. No user-supplied verified bhavcopy
+file was available.
+
+**Stored news cleanup.** The one orphan `story_meta` row was identified as
+`urn:newsml:reuters.com:20261203:nL4N47E1XD:1`. It had no `news_items` row and no
+`index_routing` row. It was deleted from `story_meta` only. Remaining orphans: 0.
+`story_meta` count is now 846, matching `news_items`.
+
+**Usable stored pairs after dedupe.** `news_items` has zero duplicate story ids.
+Unique stories by UTC date are 2026-12-01: 270, 2026-12-02: 279,
+2026-12-03: 272 and 2026-12-04: 25. That gives 3 consecutive UTC D/D+1 calendar
+pairs. These four UTC dates are insufficient on their own, and no result is
+claimed from them.
+
+The gate still fails. Hit rate, Wilson interval, baseline, gross edge, net edge,
+cost share and look-ahead quantification remain **not produced**.
 
 ---
 
