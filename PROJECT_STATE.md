@@ -2,11 +2,11 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05 00:17:41 IST (2026-12-04T18:47:41Z). Computed, not
+Last updated: 2026-12-05 00:24:11 IST (2026-12-04T18:54:11Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
 Updated by: Stage 8 extension gate. Blocked before a new result because the
-larger stored-news source was not found.
+larger stored-news source was not found. The state-only CI run is green.
 
 ---
 
@@ -2040,6 +2040,11 @@ the suite passed. The ignore rule was widened from `.pytest-tmp/` to
 delete. The first Ruff attempt used the WorkBuddy Python and returned
 `No module named ruff`; the project virtual environment has Ruff and passed.
 
+CI is green on commit `9dc26039cb68741303bd8ce81814d533a9bd53b0`:
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47402364998
+The run contains only the state update and the scratch-directory ignore rule.
+No extension result was produced.
+
 ### Exact next step
 
 Supply the larger stored-news source with its absolute path, named source and
@@ -2104,6 +2109,9 @@ Stage 7D CI is green on `1dfd46f5f692b8f79836b13b73da2d5236a4cbdd`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47381039094
 Stage 8 CI is green on `8492351e4838214625aba756634634dd2303e75a`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47397199165
+Stage 8 extension state-only CI is green on
+`9dc26039cb68741303bd8ce81814d533a9bd53b0`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47402364998
 The live 09:00 firing on 2026-12-04 is already recorded in the Stage 8 gate
 retry section above, with `premarket.armed override=false` and
 `premarket.written` for trade date 2026-12-04. It is a confirmation to observe,
@@ -2147,7 +2155,9 @@ result stands.
 guard blocked pytest from clearing 503 files; that is an environment guard,
 not a code failure. Stage 8 `--report` and `--replay` were not rerun during the
 blocked extension, because the new input source is missing and the headline
-report must not be overwritten.
+report must not be overwritten. CI is green on
+`9dc26039cb68741303bd8ce81814d533a9bd53b0`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47402364998
 
 ---
 
