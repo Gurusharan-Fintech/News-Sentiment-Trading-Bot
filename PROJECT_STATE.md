@@ -2,10 +2,11 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-04 23:54 IST (2026-12-04T18:24:28Z). Computed, not
+Last updated: 2026-12-05 00:17:41 IST (2026-12-04T18:47:41Z). Computed, not
 converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 stage-one backtest. Result produced after the data gate passed.
+Updated by: Stage 8 extension gate. Blocked before a new result because the
+larger stored-news source was not found.
 
 ---
 
@@ -58,6 +59,11 @@ Stage 8 — daily-resolution backtest, stage one — **COMPLETE locally on
 restored and 311 verified NSE bhavcopy files were supplied. The result is a hit
 rate of 0.5 with a Wilson 95 percent interval that includes the 0.5 baseline,
 and net edge is negative. Stage 9 and intraday data purchase are stopped.
+
+Stage 8 extension — **BLOCKED before any new result.** The supplied larger
+stored-news source was not found in the project, the WorkBuddy workspace or the
+current SQLite database. Stage 8 code is byte-identical to commit `8492351`.
+The original two-pair STOP report remains the headline result and is unchanged.
 
 ---
 
@@ -1944,6 +1950,106 @@ it as a separate result. No tuning is allowed on the headline result.
 
 ---
 
+## Stage 8 extension — blocked, no new result
+
+**Status: BLOCKED on 2026-12-05 00:17:41 IST (2026-12-04T18:47:41Z).** The
+extension prompt says a larger verified stored-news set was supplied, with a
+named source and UTC bounds, but it gives no path, file name, source name or
+UTC bounds. No such source was found. No extension validation file, new report
+id, replay or tuning was produced. The headline report
+`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc` remains
+unchanged, and the original STOP conclusion is not softened.
+
+### Code identity gate, passed
+
+Command:
+
+```text
+git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff --exit-code 8492351 -- src/app/backtest.py scripts/backtest_runner.py
+```
+
+Output:
+
+```text
+diff_exit=0
+```
+
+`git status --short --branch` returned `## main...origin/main` with no tracked
+or untracked changes. `git rev-parse HEAD` returned
+`ddb6d22779db24ba2fae8dcaf4323f1cf2c8fbcc`. There is no code defect to report
+and no reason to edit Stage 8 code.
+
+### Larger stored-news source, not found
+
+The current database was queried directly. Exact evidence:
+
+```text
+db_exists True bytes 11632640
+news_rows 846
+bounds 2026-12-01T10:00:05.991000+00:00 to 2026-12-04T03:27:37.830000+00:00
+dates 2026-12-01: 270, 2026-12-02: 279, 2026-12-03: 272, 2026-12-04: 25
+story_meta 846
+routing nifty 75/75, banknifty 5/5, finnifty 6/6, sensex 14/14
+```
+
+These are exactly the rows used for the original headline result, not a larger
+set. The earlier orphan row remains absent.
+
+File checks:
+
+- `data/**/*` showed only `.gitkeep` files, `data/bhavcopy/manifest.csv`,
+  `data/bhavcopy/manifest_summary.json` and
+  `data/backtest/lseg_index_prices.csv` among tracked files.
+- `reports/*` showed only `data_validation_stage1.json`,
+  `data_validation_stage1.md`, `backtest_stage1.json` and
+  `backtest_stage1.md`.
+- A filesystem walk of the project, excluding `.git`, `.venv`, caches and the
+  gitignored bhavcopy zips, found no added news, story, headline, input or seed
+  file.
+- The WorkBuddy workspace `C:\Users\gurus\WorkBuddy AI\2026-12-03-08-41-02`
+  contained only `.ruff_cache` files and
+  `.workbuddy-ai/memory/2026-12-03.md`. No attached data file was present.
+- The extension prompt itself was checked in the session transcript. It states
+  the precondition but supplies no path or source name.
+
+Because the source cannot be identified or verified, adding rows would mean
+inventing news or substituting live vendor history. Both are prohibited. This
+gate stops before validation evidence or a result is written.
+
+### Verification run while blocked
+
+No runner or report command was run, because it would overwrite the headline
+report or produce a result from the old two-pair input.
+
+The full test suite and lint were run to confirm the unchanged code is still
+green:
+
+```text
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-extension-20261205T1845Z" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+241 passed, 6 warnings in 17.37s
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+```
+
+Two environment errors were recorded, not treated as code failures. The first
+pytest attempt used the existing `.pytest-tmp` directory and the WorkBuddy
+safe-delete guard stopped pytest from clearing 503 files with
+`SAFE_DELETE_BULK_CONFIRM_REQUIRED`. A fresh basetemp directory was used and
+the suite passed. The ignore rule was widened from `.pytest-tmp/` to
+`.pytest-tmp*/` so generated scratch directories stay untracked without a bulk
+delete. The first Ruff attempt used the WorkBuddy Python and returned
+`No module named ruff`; the project virtual environment has Ruff and passed.
+
+### Exact next step
+
+Supply the larger stored-news source with its absolute path, named source and
+UTC date bounds. Validate those added rows first, confirm the code identity gate
+again, then produce a separate labelled report with a new report id. Do not
+touch the original validation or report files. Do not buy intraday data, start
+Stage 9, tune the classifier, activate trading or claim a live session.
+
+---
+
 ## Findings that change later stages
 
 | # | Finding | Consequence |
@@ -1998,15 +2104,23 @@ Stage 7D CI is green on `1dfd46f5f692b8f79836b13b73da2d5236a4cbdd`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47381039094
 Stage 8 CI is green on `8492351e4838214625aba756634634dd2303e75a`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47397199165
-The live 09:00 firing on 2026-12-04 is a confirmation to observe, not a
-blocker. Check that `session.log` contains `premarket.armed override=false` and
-`premarket.written` for the session's trade date, and record it here.
+The live 09:00 firing on 2026-12-04 is already recorded in the Stage 8 gate
+retry section above, with `premarket.armed override=false` and
+`premarket.written` for trade date 2026-12-04. It is a confirmation to observe,
+not a blocker. This stale check line is closed.
 
 ### Stage 8, complete with STOP
 
 The data gate passed with restored LSEG Desktop and 311 verified bhavcopy files.
 The stage-one result is hit rate 0.5, Wilson 95 percent interval 0.094531 to
 0.905469, baseline 0.5 and net edge -1.343626 percent. No Stage 9 work.
+
+### Stage 8 extension, blocked
+
+No larger stored-news source was found. Stage 8 code is byte-identical to
+`8492351`, tests are green and Ruff is clean, but no extension validation or
+new report can be produced without the supplied input. The original STOP
+result stands.
 
 ### Awaiting user decision, unchanged
 
@@ -2025,17 +2139,22 @@ The stage-one result is hit rate 0.5, Wilson 95 percent interval 0.094531 to
 
 ## Last successful test
 
-**2026-12-04, 23:42 IST.** `python -m pytest -q --basetemp=.pytest-tmp` — 241
-passed, 6 warnings in 41.43s. `python -m ruff check .` passed. Stage 8
-`--report` ran twice with byte-identical stdout and JSON. Stage 8 `--replay`
-ran twice with byte-identical stdout. The previous local run was 235 passed
-after Stage 7D.
+**2026-12-05, 00:17:41 IST.** The project virtual environment ran
+`python -m pytest -q --basetemp=.pytest-tmp-extension-20261205T1845Z tests`:
+241 passed, 6 warnings in 17.37s. The same environment ran
+`python -m ruff check .` and reported `All checks passed!`. The existing
+`.pytest-tmp` directory could not be reused because the WorkBuddy safe-delete
+guard blocked pytest from clearing 503 files; that is an environment guard,
+not a code failure. Stage 8 `--report` and `--replay` were not rerun during the
+blocked extension, because the new input source is missing and the headline
+report must not be overwritten.
 
 ---
 
 ## Exact next step
 
-**Stage 8 stage one is complete with STOP.** Do not buy intraday data and do not
-start Stage 9. If more stored news history is supplied later, rerun the same
-ungated code as a separate labelled result. Stage 10 remains unstarted. No live
-trading or broker access is authorised.
+**Stage 8 stage one is complete with STOP. The extension is blocked.** Supply
+the larger stored-news source with its absolute path, named source and UTC date
+bounds. Do not buy intraday data and do not start Stage 9. After the source is
+verified, rerun the same unchanged code as a separate labelled result. Stage 10
+remains unstarted. No live trading or broker access is authorised.
