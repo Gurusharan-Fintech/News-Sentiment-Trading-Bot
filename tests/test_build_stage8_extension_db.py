@@ -9,6 +9,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from app.ratelimit import RateLimiter
 from app.store import Database
 
@@ -20,6 +22,26 @@ assert SPEC is not None and SPEC.loader is not None
 build_stage8_extension_db = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = build_stage8_extension_db
 SPEC.loader.exec_module(build_stage8_extension_db)
+
+OPEN_STATE = "DesktopSession\n\t\tstate = OpenState.Opened\n"
+CLOSED_STATE = "DesktopSession\n\t\tstate = OpenState.Closed\n"
+
+
+class FakeSession:
+    def __init__(self, state: str) -> None:
+        self.state = state
+
+    def get_default(self) -> str:
+        return self.state
+
+
+class FakeLD:
+    def __init__(self, state: str = OPEN_STATE) -> None:
+        self.session = FakeSession(state)
+        self.open_calls = 0
+
+    def open_session(self) -> None:
+        self.open_calls += 1
 
 
 def test_relevant_story_permids_uses_verified_query_and_marks_utc_resolution(
@@ -38,10 +60,12 @@ def test_relevant_story_permids_uses_verified_query_and_marks_utc_resolution(
     monkeypatch.setattr(build_stage8_extension_db, "ORIGINAL_DB", original)
 
     queries: list[str] = []
+    counts: list[int] = []
 
     def fake_fetch_archive(ld, limiter, start, end, *, query, count, max_pages):
-        del ld, limiter, start, end, count, max_pages
+        del ld, limiter, start, end, max_pages
         queries.append(query)
+        counts.append(count)
         if "P:1" in query:
             rows = [
                 {"story_id": "S:1", "source_code": "NS:RTRS"},
@@ -58,16 +82,24 @@ def test_relevant_story_permids_uses_verified_query_and_marks_utc_resolution(
         "count": 2500,
     }
 
+    ld = FakeLD()
     evidence, stats = build_stage8_extension_db._relevant_story_permids(
-        object(), RateLimiter(per_day=100), manifest, {"S:1", "S:2", "S:3"}
+        ld,
+        RateLimiter(per_day=100),
+        manifest,
+        {"S:1", "S:2", "S:3"},
+        permid_count=250,
+        session_state=str(ld.session.get_default()),
     )
 
     assert queries == ["(P:1) AND source:RTRS", "(P:2) AND source:RTRS"]
+    assert counts == [250, 250]
     assert evidence["S:1"].permids == frozenset({"1"})
     assert evidence["S:2"].permids == frozenset({"1", "2"})
     assert "S:3" not in evidence
     assert all(item.resolved_at.tzinfo is not None for item in evidence.values())
     assert len(stats) == 2
+    assert all(row["session_state_at_resolution"] == OPEN_STATE for row in stats)
 
 
 def test_derive_metadata_merges_cached_codes_without_inventing_any(tmp_path: Path) -> None:
@@ -157,11 +189,14 @@ def test_relevant_story_permids_resumes_completed_queries(tmp_path: Path, monkey
         "named_source": "LSEG Desktop news headlines, source:RTRS",
     }
 
+    ld = FakeLD()
     evidence, stats = build_stage8_extension_db._relevant_story_permids(
-        object(),
+        ld,
         RateLimiter(per_day=100),
         manifest,
         {"S:1", "S:2"},
+        permid_count=250,
+        session_state=str(ld.session.get_default()),
         resume_path=evidence_path,
     )
 
@@ -205,10 +240,65 @@ def test_relevant_story_permids_retries_transient_vendor_error(tmp_path: Path, m
         "named_source": "LSEG Desktop news headlines, source:RTRS",
     }
 
+    ld = FakeLD()
     evidence, stats = build_stage8_extension_db._relevant_story_permids(
-        object(), RateLimiter(per_day=100), manifest, {"S:1"}
+        ld,
+        RateLimiter(per_day=100),
+        manifest,
+        {"S:1"},
+        permid_count=250,
+        session_state=str(ld.session.get_default()),
     )
 
     assert attempts == 2
+    assert ld.open_calls == 1
     assert evidence["S:1"].permids == frozenset({"1"})
-    assert stats[0]["retry_errors"] == ["attempt 1: RuntimeError: ReadTimeout('timed out')"]
+    assert stats[0]["retry_errors"][0] == "attempt 1: RuntimeError: ReadTimeout('timed out')"
+    assert "reopened_session" in stats[0]["retry_errors"][1]
+    assert stats[0]["session_state_at_resolution"] == OPEN_STATE
+
+
+def test_retry_stops_when_reopened_session_is_not_open(tmp_path: Path, monkeypatch) -> None:
+    original = tmp_path / "original.db"
+    original_db = Database(original).connect()
+    original_db._write(
+        "INSERT INTO index_constituents"
+        " (index_name, ric, name, weight, as_of, permid, source)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ("nifty", "RIC", "name", 1.0, "2026-09-01", "1", "discovery"),
+    )
+    original_db.close()
+    monkeypatch.setattr(build_stage8_extension_db, "ORIGINAL_DB", original)
+    monkeypatch.setattr(build_stage8_extension_db.time, "sleep", lambda seconds: None)
+
+    ld = FakeLD()
+
+    def close_on_reopen() -> None:
+        ld.open_calls += 1
+        ld.session.state = CLOSED_STATE
+
+    monkeypatch.setattr(ld, "open_session", close_on_reopen)
+
+    def failing_fetch(ld, limiter, start, end, *, query, count, max_pages):
+        del ld, limiter, start, end, query, count, max_pages
+        raise RuntimeError("ReadTimeout('timed out')")
+
+    monkeypatch.setattr(build_stage8_extension_db, "fetch_archive", failing_fetch)
+    manifest = {
+        "start_utc": "2026-09-01T00:00:00+00:00",
+        "end_utc": "2026-12-05T00:00:00+00:00",
+        "count": 2500,
+        "named_source": "LSEG Desktop news headlines, source:RTRS",
+    }
+
+    with pytest.raises(RuntimeError, match="session is not open before retry"):
+        build_stage8_extension_db._relevant_story_permids(
+            ld,
+            RateLimiter(per_day=100),
+            manifest,
+            {"S:1"},
+            permid_count=250,
+            session_state=str(ld.session.get_default()),
+        )
+
+    assert ld.open_calls == 1

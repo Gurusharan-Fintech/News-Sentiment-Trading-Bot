@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 from datetime import datetime
 from pathlib import Path
@@ -100,6 +101,14 @@ def test_write_csv_is_stable_and_hashes_content(tmp_path: Path) -> None:
     first = fetch_news_archive.write_csv(rows, path)
     second = fetch_news_archive.write_csv(rows, path)
     assert first == second
+    expected_canonical = hashlib.sha256(
+        b"story_id,published_at_utc,source_code,headline\n"
+        b"S:1,2026-09-01T00:00:10+00:00,NS:RTRS,one\n"
+    ).hexdigest()
+    assert first == expected_canonical
+    raw = fetch_news_archive.raw_file_sha256(path)
+    assert raw == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert raw != expected_canonical
     assert path.read_text(encoding="utf-8").splitlines()[0] == (
         "story_id,published_at_utc,source_code,headline"
     )

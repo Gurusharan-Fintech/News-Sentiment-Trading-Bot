@@ -49,6 +49,7 @@ LAGS_PATH = ROOT / "data" / "stage8_extension" / "lookahead_lag.json"
 QUERY_EVIDENCE_PATH = ROOT / "data" / "stage8_extension" / "permid_query_evidence.json"
 VALIDATION_PATH = ROOT / "reports" / "data_validation_stage8_extension.json"
 PRICE_VALIDATION = ROOT / "reports" / "data_validation_stage1.json"
+DEFAULT_PERMID_COUNT = 250
 MAX_QUERY_RETRIES = 3
 RETRY_PAUSE_S = 1.0
 
@@ -59,6 +60,21 @@ class PermidEvidence:
 
     permids: frozenset[str]
     resolved_at: datetime
+
+
+def _session_state(ld: Any) -> str:
+    """Return the exact vendor session description, for evidence."""
+    return str(ld.session.get_default())
+
+
+def _session_is_open(state: str) -> bool:
+    return "state = OpenState.Opened" in state
+
+
+def _reopen_session(ld: Any) -> str:
+    """Reopen the Desktop session before a retry and return its real state."""
+    ld.open_session()
+    return _session_state(ld)
 
 
 def _read_archive(path: Path) -> list[Story]:
@@ -91,16 +107,25 @@ def _copy_constituents(source: Database, target: Database, indexes: tuple[str, .
     return sources
 
 
-def _write_query_evidence(path: Path, manifest: dict[str, Any], limiter: RateLimiter, queries: list[dict[str, Any]]) -> None:
+def _write_query_evidence(
+    path: Path,
+    manifest: dict[str, Any],
+    limiter: RateLimiter,
+    queries: list[dict[str, Any]],
+    *,
+    session_state: str,
+    permid_count: int,
+) -> None:
     """Persist completed PermID queries so a dropped session can be resumed."""
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "label": "stage8 extension PermID query evidence",
-        "session_state": "OpenState.Opened",
+        "session_state": session_state,
         "start_utc": manifest["start_utc"],
         "end_utc": manifest["end_utc"],
         "source": manifest["named_source"],
         "archive_manifest": str(MANIFEST.relative_to(ROOT)),
+        "permid_count": permid_count,
         "query_count": len(queries),
         "rate_limiter_snapshot": limiter.snapshot(),
         "queries": queries,
@@ -121,12 +146,16 @@ def _relevant_story_permids(
     manifest: dict[str, Any],
     archive_ids: set[str],
     *,
+    permid_count: int = DEFAULT_PERMID_COUNT,
+    session_state: str,
     resume_path: Path | None = None,
 ) -> tuple[dict[str, PermidEvidence], list[dict[str, Any]]]:
     """Map archived story ids to the constituent PermIDs whose query returned them.
 
-    Completed queries are written after each PermID. A vendor timeout is retried
-    with a bounded count; a final failure stops the run with the exact error.
+    Completed queries are written after each PermID. Each PermID uses the
+    smaller reliability count. A vendor timeout is retried with a bounded count;
+    before each retry the Desktop session is reopened and checked for real.
+    A final failure stops the run with the exact error.
     """
     start = datetime.fromisoformat(str(manifest["start_utc"])).astimezone(UTC)
     end = datetime.fromisoformat(str(manifest["end_utc"])).astimezone(UTC)
@@ -168,13 +197,20 @@ def _relevant_story_permids(
                     start,
                     end,
                     query=query,
-                    count=int(manifest.get("count", 2500)),
+                    count=permid_count,
                     max_pages=DEFAULT_MAX_PAGES,
                 )
                 break
-            except Exception as exc:  # noqa: BLE001 - record and retry a transient vendor failure
+            except Exception as exc:
                 errors.append(f"attempt {attempt}: {type(exc).__name__}: {exc}")
                 if attempt < MAX_QUERY_RETRIES:
+                    reopened = _reopen_session(ld)
+                    if not _session_is_open(reopened):
+                        raise RuntimeError(
+                            f"LSEG session is not open before retry {attempt + 1} "
+                            f"for PermID {permid}: {reopened}"
+                        ) from exc
+                    errors.append(f"attempt {attempt}: reopened_session {reopened}")
                     time.sleep(RETRY_PAUSE_S)
         if rows is None or stats is None:
             raise RuntimeError(f"PermID query {permid} failed after {MAX_QUERY_RETRIES} attempts: {errors}")
@@ -187,6 +223,7 @@ def _relevant_story_permids(
             raise RuntimeError(f"PermID query {permid} returned non-Reuters rows: {unexpected_sources}")
 
         resolved_at = now_utc()
+        resolved_state = _session_state(ld)
         matched_ids = sorted(
             str(row["story_id"]) for row in rows if str(row["story_id"]) in archive_ids
         )
@@ -194,6 +231,7 @@ def _relevant_story_permids(
             "permid": permid,
             "query": query,
             "resolved_at_utc": resolved_at.isoformat(),
+            "session_state_at_resolution": resolved_state,
             "retry_errors": errors,
             "matched_story_ids": matched_ids,
             **stats,
@@ -205,7 +243,14 @@ def _relevant_story_permids(
                 resolved[story_id] = resolved_at
         query_stats.sort(key=lambda item: str(item["permid"]))
         if resume_path is not None:
-            _write_query_evidence(resume_path, manifest, limiter, query_stats)
+            _write_query_evidence(
+                resume_path,
+                manifest,
+                limiter,
+                query_stats,
+                session_state=session_state,
+                permid_count=permid_count,
+            )
 
     evidence = {
         story_id: PermidEvidence(frozenset(permids), resolved[story_id])
@@ -340,6 +385,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--query-evidence", default=str(QUERY_EVIDENCE_PATH))
     parser.add_argument("--validation", default=str(VALIDATION_PATH))
     parser.add_argument(
+        "--permid-count",
+        type=int,
+        default=DEFAULT_PERMID_COUNT,
+        help="Headlines requested per constituent PermID query. Default: 250.",
+    )
+    parser.add_argument(
         "--resume",
         action="store_true",
         help="Reuse completed PermID queries from the query evidence file.",
@@ -371,8 +422,8 @@ def main(argv: list[str] | None = None) -> int:
     import lseg.data as ld
 
     ld.open_session()
-    session_state = str(ld.session.get_default())
-    if "state = OpenState.Opened" not in session_state:
+    session_state = _session_state(ld)
+    if not _session_is_open(session_state):
         raise RuntimeError(f"LSEG session is not open: {session_state}")
     limiter = RateLimiter()
     evidence, query_stats = _relevant_story_permids(
@@ -380,6 +431,8 @@ def main(argv: list[str] | None = None) -> int:
         limiter,
         manifest,
         archive_ids,
+        permid_count=args.permid_count,
+        session_state=session_state,
         resume_path=query_evidence_path if args.resume else None,
     )
     if not evidence:
@@ -398,7 +451,14 @@ def main(argv: list[str] | None = None) -> int:
     lags_path.parent.mkdir(parents=True, exist_ok=True)
     lags_path.write_text(json.dumps(lag_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    _write_query_evidence(query_evidence_path, manifest, limiter, query_stats)
+    _write_query_evidence(
+        query_evidence_path,
+        manifest,
+        limiter,
+        query_stats,
+        session_state=session_state,
+        permid_count=args.permid_count,
+    )
 
     price_validation = json.loads(PRICE_VALIDATION.read_text(encoding="utf-8"))
     validation = {
@@ -410,7 +470,8 @@ def main(argv: list[str] | None = None) -> int:
             "LSEG archive uses newToOld with backward cursor paging; oldToNew is rejected for archive headlines.",
             "Metadata is derived from verified constituent PermID query membership over the same UTC window, not from one Definition call per story. One Definition call per story exceeded the documented 10,000-call daily budget and timed out in practice.",
             "Only P: codes are guaranteed by PermID query membership. Genuine cached subject codes from the original database are merged where available; no other code is invented.",
-            "The fetched news CSV is gitignored; the tracked manifest carries the query, bounds, counts and SHA256.",
+            "Fetch reliability deviation: each PermID query requests 250 headlines instead of the archive manifest count of 2500, and a vendor retry reopens and rechecks the LSEG session. This changes fetch reliability only, not Stage 7 or Stage 8 decision logic.",
+            "The fetched news CSV is gitignored; the tracked manifest carries the query, bounds, counts, canonical_csv_sha256 and raw_file_sha256.",
         ],
         "sources": {
             "stored_news": {
@@ -440,6 +501,8 @@ def main(argv: list[str] | None = None) -> int:
                 },
                 "duplicate_story_ids": 0,
                 "permid_query_calls": len(query_stats),
+                "permid_request_count": args.permid_count,
+                "session_state": session_state,
                 "permid_prefilter_story_ids": len(evidence),
                 "metadata_definition_calls": 0,
                 "metadata_cache_hits": cache_hits,
@@ -484,6 +547,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"story_meta_rows {len(codes)}")
     print(f"index_routing_rows {len(lag_rows)}")
     print(f"permid_query_calls {len(query_stats)}")
+    print(f"permid_request_count {args.permid_count}")
     print(f"permid_prefilter_story_ids {len(evidence)}")
     print("metadata_definition_calls 0")
     print(f"metadata_cache_hits {cache_hits}")

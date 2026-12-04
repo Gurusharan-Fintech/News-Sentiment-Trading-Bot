@@ -138,7 +138,7 @@ def fetch_archive(
 
 
 def write_csv(rows: list[dict[str, str]], path: Path) -> str:
-    """Write the export and return its SHA256."""
+    """Write the export and return its canonical content SHA256."""
     path.parent.mkdir(parents=True, exist_ok=True)
     text_lines = [",".join(FIELDS)]
     with path.open("w", encoding="utf-8", newline="") as handle:
@@ -148,6 +148,11 @@ def write_csv(rows: list[dict[str, str]], path: Path) -> str:
             writer.writerow(row)
             text_lines.append(",".join(row[field] for field in FIELDS))
     return hashlib.sha256(("\n".join(text_lines) + "\n").encode("utf-8")).hexdigest()
+
+
+def raw_file_sha256(path: Path) -> str:
+    """Return SHA256 of the exact bytes written to disk."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -185,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     output = Path(args.output)
-    sha256 = write_csv(rows, output)
+    canonical_sha256 = write_csv(rows, output)
+    raw_sha256 = raw_file_sha256(output)
     fetched_at = datetime.now(UTC).isoformat()
     manifest = {
         "label": "live LSEG archive fetch, not stored history",
@@ -201,7 +207,8 @@ def main(argv: list[str] | None = None) -> int:
         "session_state": "OpenState.Opened",
         "csv_path": str(output.relative_to(ROOT)) if output.is_relative_to(ROOT) else str(output),
         "columns": list(FIELDS),
-        "sha256": sha256,
+        "canonical_csv_sha256": canonical_sha256,
+        "raw_file_sha256": raw_sha256,
         "dedupe_definitions": {
             "timestamp": (
                 "Rows outside [start,end) are removed by UTC timestamp; exact repeats "
@@ -228,7 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"rows_after_story_id_dedupe {stats['rows_after_story_id_dedupe']}")
     print(f"unique_story_ids {stats['unique_story_ids']}")
     print(f"coverage_complete {stats['coverage_complete']}")
-    print(f"sha256 {sha256}")
+    print(f"canonical_csv_sha256 {canonical_sha256}")
+    print(f"raw_file_sha256 {raw_sha256}")
     return 0
 
 

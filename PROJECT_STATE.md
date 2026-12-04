@@ -2,13 +2,12 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05T02:48:19+05:30 (2026-12-04T21:18:09.842044Z). Computed,
-not converted by hand. The machine runs UTC+8; the market runs IST.
+Last updated: 2026-12-05T03:38:53.698943+05:30 (2026-12-04T22:08:37.107486Z).
+Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 extension live archive fetch and metadata builder. The
-handshake opened and the PermID query was verified, but the long query run hit
-a vendor `ReadTimeout` and the session then dropped. The builder is now
-resumable with bounded retries. No extension validation or report was produced.
+Updated by: Stage 8 extension correction. The LSEG gate passed, the metadata
+build completed with 67 PermID queries, and the labelled report produced a new
+STOP result. The original two-pair STOP result is unchanged.
 
 ---
 
@@ -62,14 +61,14 @@ restored and 311 verified NSE bhavcopy files were supplied. The result is a hit
 rate of 0.5 with a Wilson 95 percent interval that includes the 0.5 baseline,
 and net edge is negative. Stage 9 and intraday data purchase are stopped.
 
-Stage 8 extension — **BLOCKED before any new result.** The first check found no
-larger stored-news source, and a later input contained only placeholders. The
-`oldToNew` archive blocker was superseded by user approval; the archive fetch
-then succeeded with `newToOld` and produced 38,092 stories. The later metadata
-build hit a vendor `ReadTimeout` and LSEG Desktop stopped answering. No extension
-database, validation or new report was produced. Stage 8 code is byte-identical
-to commit `8492351`. The original two-pair STOP report remains the headline
-result and is unchanged.
+Stage 8 extension — **COMPLETE locally with a second STOP result.** The archive
+fetch produced 38,092 Reuters stories. The corrected metadata build completed
+with 67 PermID queries at 250 headlines each. The labelled extension report id
+is `78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3`, with a
+hit rate of 0.285714 and net edge of -1.527676 percent. The original two-pair
+STOP report `57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`
+remains the headline result and is unchanged. Stage 8 code is byte-identical to
+commit `8492351`.
 
 ---
 
@@ -2244,13 +2243,14 @@ The data gate passed with restored LSEG Desktop and 311 verified bhavcopy files.
 The stage-one result is hit rate 0.5, Wilson 95 percent interval 0.094531 to
 0.905469, baseline 0.5 and net edge -1.343626 percent. No Stage 9 work.
 
-### Stage 8 extension, blocked on session
+### Stage 8 extension, complete with STOP
 
-The archive fetch is complete with the approved `newToOld` contract. The
-metadata builder is resumable and tested, but the live PermID query run hit a
-vendor `ReadTimeout` and LSEG Desktop stopped answering `localhost:9000`. Stage 8
-code is byte-identical to `8492351`, tests are green and Ruff is clean. No
-extension validation or new report exists. The original STOP result stands.
+The corrected metadata build completed with 67 PermID queries at 250 headlines
+each. The labelled report id is
+`78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3`, with hit
+rate 0.285714 and net edge -1.527676 percent. The Wilson interval includes the
+baseline, so the gate is STOP. Stage 8 code is byte-identical to `8492351`,
+tests are green and Ruff is clean. The original STOP result stands.
 
 ### Awaiting user decision, unchanged
 
@@ -2272,14 +2272,13 @@ extension validation or new report exists. The original STOP result stands.
 
 ## Last successful test
 
-**2026-12-05, 02:48 IST.** The project virtual environment ran
-`python -m pytest -q --basetemp=.pytest-tmp-extension-resume-final-20261205T0522 tests`:
-248 passed, 6 warnings in 54.93s. The same environment ran
-`python -m ruff check .` and reported `All checks passed!`. Stage 8 `--report`
-and `--replay` were not rerun during the blocked extension, because the archive
-metadata build failed and the headline report must not be overwritten. CI is
-green on `50a2d48`, run
-https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47409899748
+**2026-12-05, 03:38 IST.** The project virtual environment ran
+`python -m pytest -q --basetemp=.pytest-tmp-stage8-extension-corrected-20261205T0603 tests`:
+249 passed, 6 warnings in 22.58s. The same environment ran
+`python -m ruff check .` and reported `All checks passed!`. The extension
+`--report` and `--replay` were each run twice and were byte-identical through
+`scripts/run_stage8_extension.py`. The original Stage 8 report was not
+overwritten. CI URL is recorded in the Stage 8 extension correction section.
 
 ---
 
@@ -2363,27 +2362,142 @@ CI is green on commit `1377afd2ecb75422a71b004a220b9db81f5b3f85`, run
 https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47427804644
 No extension report was claimed in that commit.
 
-### Exact next step
+## Stage 8 extension correction — completed with STOP
 
-Wait for LSEG Desktop to answer `localhost:9000` again, verify the handshake with
-a real data call, then run:
+**Status on 2026-12-04T22:08:37Z: locally complete, second STOP result.** The
+original two-pair STOP result was not overwritten or softened. No Stage 9,
+broker, live order, LLM provider, intraday backtest or trading activation was
+done.
+
+### LSEG gate
 
 ```text
-python scripts/build_stage8_extension_db.py
+start_utc 2026-12-04T21:57:53.622119+00:00
+session_state state = OpenState.Opened
+endpoint lseg.data.get_data(.NSEI, TR.PriceClose)
+get_data_shape (1, 2)
+get_data_columns ['Instrument', 'Price Close']
+get_data_first_value ['.NSEI', np.float64(25698.9)]
+end_utc 2026-12-04T21:58:06.201237+00:00
 ```
 
-If the session drops during the PermID queries, rerun with `--resume`. After the
-extension database and validation file exist, run
-`scripts/run_stage8_extension.py`, confirm the new report id differs from
-`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`, apply the
-STOP rule, update this state file with the CI URL, then commit. Do not buy
-intraday data, start Stage 9, tune the headline result or claim a live session.
+### Archive hash correction
+
+The archive was not refetched. The existing CSV was hashed from its exact bytes.
+`data/news/lseg_reuters_archive_manifest.json` now records both fields:
+
+```text
+canonical_csv_sha256 82ab7400aa19198000880485fa33c126388d333a1e631013b5546b0e68a5f259
+raw_file_sha256 a9e216fa38a31fa742ef7ab5bded9be25bad991ddb0c0afa8acf4f247b48a69f
+csv_bytes 6437761
+rows 38092
+```
+
+`scripts/fetch_news_archive.py` now writes both fields on future fetches. The
+test checks the canonical content hash, the raw byte hash and that they differ
+on the written CSV.
+
+### Metadata build
+
+The builder used `--permid-count 250` as the new default instead of the archive
+manifest count of 2500. It reopened and rechecked the Desktop session before
+each vendor retry and recorded the real session state in the query evidence.
+The completed run produced:
+
+```text
+news_items_rows 38092
+story_meta_rows 4868
+index_routing_rows 9171
+permid_query_calls 67
+permid_request_count 250
+permid_prefilter_story_ids 4868
+metadata_definition_calls 0
+metadata_cache_hits 91
+dedupe_survivors 4713
+dedupe_suppressions 155
+validation reports/data_validation_stage8_extension.json
+```
+
+Routing rows by index were nifty 4421, banknifty 737, finnifty 885 and sensex
+3128. SENSEX routing is evidence only and has no performance claim.
+
+Look-ahead lag, in seconds after publication:
+
+| Index | Routed stories | Metadata min | Metadata max | Routing min | Routing max |
+|---|---:|---:|---:|---:|---:|
+| nifty | 4421 | 20306.94 | 8197946.329 | 20384.339 | 8198014.93 |
+| banknifty | 737 | 44089.466 | 8185126.281 | 44154.127 | 8185211.14 |
+| finnifty | 885 | 44089.466 | 8190245.934 | 44154.127 | 8190292.931 |
+| sensex | 3128 | 20306.94 | 8197946.329 | 20384.339 | 8198014.931 |
+
+These lags are large because PermID query membership was resolved after the
+archive window, not at publication time. They are recorded as post-publication
+enrichment, not treated as signal-time knowledge.
+
+### Labelled report
+
+`scripts/run_stage8_extension.py` ran the unchanged Stage 8 code in an isolated
+root. Exact result:
+
+```text
+report_id 78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3
+sample_size 42
+hits 12
+hit_rate 0.285714
+wilson_95 0.171670 0.435672
+baseline 0.571429
+gross_edge_pct 0.058038
+cost_pct 1.585714
+net_edge_pct -1.527676
+cost_share 27.321996
+report_twice_byte_identical True
+replay_twice_byte_identical True
+```
+
+The new report id is different from the original headline report id
+`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`.
+
+**Gate conclusion: STOP.** The Wilson interval includes the majority-class
+baseline of 0.571429 and net edge is negative. No intraday data purchase and no
+Stage 9 work.
+
+### Exact deviations
+
+1. Archive fetch uses `newToOld` with backward cursor paging. `oldToNew` is
+   rejected for archive headlines.
+2. Metadata comes from verified constituent PermID query membership, not one
+   `Definition` call per story. Per-story calls timed out and would exceed the
+   documented 10,000-call daily budget.
+3. Only `P:` codes are guaranteed by PermID query membership. Genuine cached
+   subject codes from the original database are merged where available. No
+   other code is invented.
+4. Fetch reliability deviation: each PermID query requests 250 headlines
+   instead of 2500, and a vendor retry reopens and rechecks the LSEG session.
+   This changes fetch reliability only, not Stage 7 or Stage 8 decision logic.
+5. The news CSV is gitignored. The tracked manifest carries the query, bounds,
+   counts, `canonical_csv_sha256` and `raw_file_sha256`.
+
+### Verification
+
+```text
+git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff --exit-code 8492351 -- src/app/backtest.py scripts/backtest_runner.py
+diff_exit=0
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-stage8-extension-corrected-20261205T0603" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+249 passed, 6 warnings in 22.58s
+```
+
+The six warnings are existing NumPy `Timedelta` deprecation warnings in Stage 4
+tests. No new warning was introduced.
 
 ---
 
 ## Exact next step
 
-**Stage 8 stage one is complete with STOP. The extension is blocked only on the
-LSEG Desktop session.** The archive fetch is complete and verified. The builder
-is resumable, but no extension database, validation or report has been produced.
-Do not start Stage 9, activate trading or claim a live session.
+Both Stage 8 results are STOP. Do not tune either result, buy intraday data,
+start Stage 9, activate trading or claim a live session. If a later extension is
+requested, preserve both report ids and label the new input separately. Stage 10
+remains unstarted.

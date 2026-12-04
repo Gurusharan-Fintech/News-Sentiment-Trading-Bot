@@ -1,5 +1,6 @@
 {
   "capped": false,
+  "canonical_csv_sha256": "82ab7400aa19198000880485fa33c126388d333a1e631013b5546b0e68a5f259",
   "columns": [
     "story_id",
     "published_at_utc",
@@ -31,11 +32,11 @@
     "per_minute": 300,
     "warned": 0
   },
+  "raw_file_sha256": "a9e216fa38a31fa742ef7ab5bded9be25bad991ddb0c0afa8acf4f247b48a69f",
   "raw_row_count": 44543,
   "rows_after_story_id_dedupe": 38092,
   "rows_after_timestamp_dedupe": 44536,
   "session_state": "OpenState.Opened",
-  "sha256": "82ab7400aa19198000880485fa33c126388d333a1e631013b5546b0e68a5f259",
   "source_code_counts": {
     "NS:RTRS": 38092
   },
