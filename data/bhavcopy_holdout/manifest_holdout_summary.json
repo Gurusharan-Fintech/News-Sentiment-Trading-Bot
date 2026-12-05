@@ -1,0 +1,12 @@
+{
+  "start": "2024-09-01",
+  "end": "2025-08-31",
+  "source": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_YYYYMMDD_F_0000.csv.zip",
+  "referer": "https://www.nseindia.in/",
+  "expected_trading_days_from_holiday_api": 247,
+  "archive_verified_trading_days": 247,
+  "failed_count": 0,
+  "failed": [],
+  "manifest": "data/bhavcopy_holdout/manifest_holdout.csv",
+  "total_bytes": 284229387
+}

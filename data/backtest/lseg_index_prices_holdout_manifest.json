@@ -1,0 +1,27 @@
+{
+  "api": "lseg.data.content.historical_pricing.summaries.Definition",
+  "fetched_at_utc": "2026-12-05T19:37:55.652533+00:00",
+  "fields": [
+    "TRDPRC_1"
+  ],
+  "file": "data/backtest/lseg_index_prices_holdout.csv",
+  "first_date": "2024-09-02",
+  "interval": "DAILY",
+  "label": "LSEG daily index closes, signal-time holdout source",
+  "last_date": "2025-09-03",
+  "raw_file_sha256": "6427396b1da3a4455363bf0463b4e287fcefd8b2957e38e4cf68dfcc0ff69e68",
+  "requested_end": "2025-09-03",
+  "requested_start": "2024-08-31",
+  "rics": [
+    ".NSEI",
+    ".NSEBANK",
+    ".NIFTYFIN"
+  ],
+  "rows": 753,
+  "rows_per_ric": {
+    ".NIFTYFIN": 251,
+    ".NSEBANK": 251,
+    ".NSEI": 251
+  },
+  "source": "LSEG Desktop historical pricing summaries"
+}

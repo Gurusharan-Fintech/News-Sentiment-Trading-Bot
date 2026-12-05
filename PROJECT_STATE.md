@@ -2,13 +2,13 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-06T00:44:41.145777+05:30 (2026-12-05T19:14:41.005380Z).
+Last updated: 2026-12-06T01:10:07.353237+05:30 (2026-12-05T19:40:07.353237Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 evidence gap pre-registration and source verification. The
-pre-registered holdout is blocked before any vendor fetch because the required
-bhavcopy and LSEG price inputs have zero rows in the chosen window. All three
-STOP reports remain unchanged.
+Updated by: Holdout source supply. Verified LSEG daily closes and 247 NSE
+bhavcopy files now cover the pre-registered 2024-09 to 2025-08 window. The
+pre-registration still precedes the first data commit. No result or decision
+logic changed. All three STOP reports remain unchanged.
 
 ---
 
@@ -2923,3 +2923,58 @@ before any vendor call. Do not tune any result, buy intraday data, start Stage 9
 activate trading or claim a live session. Preserve all three report ids and keep
 the pre-registration commit before the first data commit. Stage 10 remains
 unstarted.
+
+---
+
+## Holdout source supply
+
+The pre-registered window is unchanged, so the pre-registration commit still
+precedes the first data commit. No report, score or decision logic was changed.
+
+### LSEG daily prices
+
+`data/backtest/lseg_index_prices_holdout.csv` was fetched with one Desktop
+session, verified with a real `.NSEI` call, and closed with `ld.close_session()`.
+The API was
+`lseg.data.content.historical_pricing.summaries.Definition` with `interval=DAILY`
+and `fields=["TRDPRC_1"]`.
+
+```text
+rics .NSEI .NSEBANK .NIFTYFIN
+rows_per_ric 251
+rows 753
+first_date 2024-09-02
+last_date 2025-09-03
+raw_file_sha256 6427396b1da3a4455363bf0463b4e287fcefd8b2957e38e4cf68dfcc0ff69e68
+```
+
+The last date is beyond the manifest end so the final D boundary has a D+1
+close. The original `data/backtest/lseg_index_prices.csv` was not changed.
+
+### NSE bhavcopy
+
+`data/bhavcopy_holdout/` contains 247 verified official NSE F&O bhavcopy zips
+covering 2024-09-02 to 2025-08-29, 284,229,387 bytes total. Zero downloads
+failed. Every file is a real zip, has one correctly dated CSV member, contains
+the required columns, has `TradDt` matching the filename date, and has more
+than 1000 rows. Instrument and lot counts are recorded per file.
+
+The manifests are `data/bhavcopy_holdout/manifest_holdout.csv` and
+`data/bhavcopy_holdout/manifest_holdout_summary.json`. The zips are gitignored.
+The original `data/bhavcopy/manifest.csv` and its files were not changed.
+
+Lot sizes in this window are different again. On 2024-09-02 the recorded lots
+are NIFTY 25, BANKNIFTY 15 and FINNIFTY 25. The holdout cost mapping must read
+`NewBrdLotQty` per date and must not apply today's 65, 30 and 60 to the full
+history.
+
+### Exact next step
+
+Use these two holdout sources in a labelled runner root. Do not overwrite the
+original price file, original bhavcopy manifest, existing reports or report ids.
+A new wrapper may copy `lseg_index_prices_holdout.csv` into the isolated root as
+`data/backtest/lseg_index_prices.csv` and `manifest_holdout.csv` as
+`data/bhavcopy/manifest.csv` without changing `src/app/backtest.py` or
+`scripts/backtest_runner.py`. Keep the pre-registration commit before the first
+data commit.
+

@@ -14,6 +14,9 @@ data/cache/*
 data/bhavcopy/*
 !data/bhavcopy/manifest.csv
 !data/bhavcopy/manifest_summary.json
+data/bhavcopy_holdout/*
+!data/bhavcopy_holdout/manifest_holdout.csv
+!data/bhavcopy_holdout/manifest_holdout_summary.json
 
 # LSEG news exports. Regenerable and carry vendor content; keep the manifest.
 data/news/*.csv
