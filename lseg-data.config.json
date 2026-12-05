@@ -1,0 +1,20 @@
+{
+  "http": {
+    "request-timeout": 60
+  },
+  "logs": {
+    "level": "info",
+    "transports": {
+      "console": {
+        "enabled": false
+      },
+      "file": {
+        "enabled": true,
+        "name": "logs/lseg-data-lib.log",
+        "size": "10M",
+        "interval": "1d",
+        "maxFiles": 10
+      }
+    }
+  }
+}

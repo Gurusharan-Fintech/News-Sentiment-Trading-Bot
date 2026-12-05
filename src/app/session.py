@@ -1,19 +1,20 @@
 """LSEG desktop session lifecycle.
 
 Stage 3 owns this: open against the Workspace desktop session on localhost:9000,
-health-check on one cheap call, reconnect with a capped backoff, and a hard
-timeout on every vendor call. `rules.md` 3.2 records the verified open call and
-the fact that desktop mode takes no API key.
+health-check on one cheap call, reconnect with a capped backoff, and rely on the
+library's configured 60-second HTTP timeout. `rules.md` 3.2 records the verified
+open call, the single-owner host rule and the fact that desktop mode takes no
+API key.
 
 What this module does not do: it does not fetch news, does not poll, does not
 trade, and does not decide when the trading day starts. It owns one socket and
 nothing else.
 
-Timeouts are enforced with a daemon thread per call. Python cannot kill a thread
-blocked inside a C extension, so a hung vendor call is abandoned rather than
-cancelled: the caller is released on time, the thread is not. That is the honest
-limit of this approach, and the reason the timeout is generous against a call
-that normally takes milliseconds.
+The daemon-thread wrapper remains as a tested utility, but it is no longer used
+on the live session path. A thread blocked inside the vendor library cannot be
+cancelled; it was being abandoned while the socket stayed open. Direct calls let
+the configured library timeout govern the wait and let exceptions propagate to
+the caller. This is a reliability fix, not a trading logic change.
 """
 
 from __future__ import annotations
@@ -118,9 +119,7 @@ class LsegSession:
         """Open the session and record its state. Raises SessionError on failure."""
         ld = _ld()
         try:
-            _call_with_timeout(ld.open_session, self.call_timeout_s, "open_session")
-        except SessionTimeout:
-            raise
+            ld.open_session()
         except Exception as exc:
             raise SessionError(f"open_session failed: {exc}") from exc
         self._opened = True
@@ -138,20 +137,14 @@ class LsegSession:
         A failed warm-up is not fatal: health_check is the gate.
         """
         try:
-            _call_with_timeout(
-                lambda: _ld().get_data(".NSEI", fields=["TR.PriceClose"]),
-                max(self.call_timeout_s * 3, 15.0),
-                "warm_up",
-            )
+            _ld().get_data(".NSEI", fields=["TR.PriceClose"])
         except Exception as exc:  # noqa: BLE001 - the probe reports the truth
             log.warning("session.warm_up_failed", error=str(exc))
 
     def _read_state(self) -> str | None:
         """Read the default session object and stringify it."""
         try:
-            current, _ = _call_with_timeout(
-                lambda: _ld().session.get_default(), self.call_timeout_s, "get_default"
-            )
+            current = _ld().session.get_default()
         except Exception as exc:  # noqa: BLE001 - state is diagnostic, not fatal
             log.warning("session.state_unavailable", error=str(exc))
             return None
@@ -186,21 +179,7 @@ class LsegSession:
 
         started = time.perf_counter()
         try:
-            frame, _ = _call_with_timeout(
-                lambda: _ld().get_data(".NSEI", fields=["TR.PriceClose"]),
-                self.health_timeout_s,
-                "health_check",
-            )
-        except SessionTimeout:
-            still_open = self.is_open()
-            log.warning(
-                "session.health_timeout",
-                timeout_s=self.health_timeout_s,
-                state="opened" if still_open else "not_opened",
-            )
-            return (HealthStatus.SLOW if still_open else HealthStatus.CLOSED), (
-                time.perf_counter() - started
-            )
+            frame = _ld().get_data(".NSEI", fields=["TR.PriceClose"])
         except Exception as exc:  # noqa: BLE001 - the contract is "never raise"
             message = str(exc).lower()
             gone = "not opened" in message or not self.is_open()
@@ -239,7 +218,7 @@ class LsegSession:
         if not self._opened:
             return
         try:
-            _call_with_timeout(_ld().close_session, self.call_timeout_s, "close_session")
+            _ld().close_session()
         except Exception as exc:  # noqa: BLE001 - closing must not raise
             log.warning("session.close_failed", error=str(exc))
         finally:

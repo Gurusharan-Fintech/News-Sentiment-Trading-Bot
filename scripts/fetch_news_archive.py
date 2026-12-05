@@ -7,6 +7,9 @@ vendor rejects ``oldToNew`` for archive headlines with LDError 400.
 The returned index is tz-naive but carries UTC instants. It is localised at the
 fetch boundary. Page overlaps are collapsed by story id, never by timestamp.
 
+This job checks the single-owner session host before any work and sends every
+vendor call through that host. It never opens a Desktop session itself.
+
 What this script does not do: it does not enrich metadata, route stories, score
 news, trade, or call any broker or LLM provider.
 """
@@ -27,6 +30,9 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from lseg_client import LsegClientError, LsegHostClient, require_health
 
 from app.clock import UTC
 from app.ratelimit import RateLimiter
@@ -171,16 +177,20 @@ def main(argv: list[str] | None = None) -> int:
     start = datetime.fromisoformat(args.start).astimezone(UTC)
     end = datetime.fromisoformat(args.end).astimezone(UTC)
 
-    import lseg.data as ld
-
-    ld.open_session()
-    session_state = str(ld.session.get_default())
+    try:
+        health = require_health()
+    except LsegClientError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    session_state = str(health.get("state", ""))
     if "state = OpenState.Opened" not in session_state:
-        raise RuntimeError(f"LSEG session is not open: {session_state}")
+        print(f"LSEG session host is not open: {session_state}", file=sys.stderr)
+        return 2
+    client = LsegHostClient()
 
     limiter = RateLimiter()
     rows, stats = fetch_archive(
-        ld,
+        client,
         limiter,
         start,
         end,
@@ -204,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         "cursor_rule": "cursor = min(localised index) - 1 second; stop on empty page or cursor <= start",
         "count": args.count,
         "max_pages": args.max_pages,
-        "session_state": "OpenState.Opened",
+        "session_state": session_state,
         "csv_path": str(output.relative_to(ROOT)) if output.is_relative_to(ROOT) else str(output),
         "columns": list(FIELDS),
         "canonical_csv_sha256": canonical_sha256,

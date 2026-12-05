@@ -38,10 +38,11 @@ class FakeSession:
 class FakeLD:
     def __init__(self, state: str = OPEN_STATE) -> None:
         self.session = FakeSession(state)
-        self.open_calls = 0
+        self.health_calls = 0
 
-    def open_session(self) -> None:
-        self.open_calls += 1
+    def health(self) -> dict[str, object]:
+        self.health_calls += 1
+        return {"ok": "OpenState.Opened" in self.session.state, "state": self.session.state}
 
 
 def test_relevant_story_permids_uses_verified_query_and_marks_utc_resolution(
@@ -251,14 +252,14 @@ def test_relevant_story_permids_retries_transient_vendor_error(tmp_path: Path, m
     )
 
     assert attempts == 2
-    assert ld.open_calls == 1
+    assert ld.health_calls == 1
     assert evidence["S:1"].permids == frozenset({"1"})
     assert stats[0]["retry_errors"][0] == "attempt 1: RuntimeError: ReadTimeout('timed out')"
-    assert "reopened_session" in stats[0]["retry_errors"][1]
+    assert "rechecked_session" in stats[0]["retry_errors"][1]
     assert stats[0]["session_state_at_resolution"] == OPEN_STATE
 
 
-def test_retry_stops_when_reopened_session_is_not_open(tmp_path: Path, monkeypatch) -> None:
+def test_retry_stops_when_rechecked_session_is_not_open(tmp_path: Path, monkeypatch) -> None:
     original = tmp_path / "original.db"
     original_db = Database(original).connect()
     original_db._write(
@@ -273,11 +274,11 @@ def test_retry_stops_when_reopened_session_is_not_open(tmp_path: Path, monkeypat
 
     ld = FakeLD()
 
-    def close_on_reopen() -> None:
-        ld.open_calls += 1
-        ld.session.state = CLOSED_STATE
+    def unhealthy_host() -> dict[str, object]:
+        ld.health_calls += 1
+        return {"ok": False, "state": CLOSED_STATE}
 
-    monkeypatch.setattr(ld, "open_session", close_on_reopen)
+    monkeypatch.setattr(ld, "health", unhealthy_host)
 
     def failing_fetch(ld, limiter, start, end, *, query, count, max_pages):
         del ld, limiter, start, end, query, count, max_pages
@@ -291,7 +292,7 @@ def test_retry_stops_when_reopened_session_is_not_open(tmp_path: Path, monkeypat
         "named_source": "LSEG Desktop news headlines, source:RTRS",
     }
 
-    with pytest.raises(RuntimeError, match="session is not open before retry"):
+    with pytest.raises(RuntimeError, match="session host is not open"):
         build_stage8_extension_db._relevant_story_permids(
             ld,
             RateLimiter(per_day=100),
@@ -301,4 +302,4 @@ def test_retry_stops_when_reopened_session_is_not_open(tmp_path: Path, monkeypat
             session_state=str(ld.session.get_default()),
         )
 
-    assert ld.open_calls == 1
+    assert ld.health_calls == 1

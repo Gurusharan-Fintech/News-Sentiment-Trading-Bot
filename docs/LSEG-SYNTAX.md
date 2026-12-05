@@ -92,6 +92,40 @@ Stop on an empty page or when `cursor <= window_start`. Collapse page overlaps b
 
 ---
 
+## 3B. One session owner
+
+One machine runs one LSEG session host. Start it once:
+
+```text
+python scripts/lseg_session_host.py --serve
+```
+
+The host opens one Desktop session, verifies it with one real `.NSEI`
+`TR.PriceClose` call, then serves a whitelist on `127.0.0.1:9001`:
+`get_headlines`, `get_data`, `get_historical_price_summaries` and
+`discovery.search`. It logs open, health, request, error and close events to
+`logs/lseg_session_host.jsonl`.
+
+Job scripts use `scripts/lseg_client.py`:
+
+```text
+python scripts/lseg_client.py --health
+python scripts/lseg_client.py --request get_data --args-json '[".NSEI"]' --kwargs-json '{"fields":["TR.PriceClose"]}'
+python scripts/lseg_client.py --shutdown
+```
+
+The client checks host health first and never calls `ld.open_session()`. If the
+host is absent, it fails with a clear instruction instead of starting a second
+session. The host runs one health call every 30 seconds and closes the session
+with `ld.close_session()` on SIGINT, SIGTERM and normal exit.
+
+`lseg-data.config.json` at the project root raises the library HTTP request
+timeout to 60 seconds and enables file logging to `logs/lseg-data-lib.log`. The
+old daemon-thread timeout wrapper remains only as a tested utility. It is not
+on the live session path, because a blocked vendor thread could not be cancelled.
+
+---
+
 ## 4. Fundamentals: what works
 
 Confirmed working on `HDBK.NS`:

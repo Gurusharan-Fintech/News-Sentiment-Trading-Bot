@@ -12,6 +12,9 @@ practice. Each story receives only the ``P:`` codes whose vendor queries returne
 it, plus any genuine cached codes from the original database. This is a labelled
 deviation, not a change to Stage 7 or Stage 8 decision logic.
 
+This job checks the single-owner session host before any work and sends every
+vendor call through that host. It never opens a Desktop session itself.
+
 What this script does not do: it does not tune the classifier, score stories,
 call a broker, claim a live session or write the headline report.
 """
@@ -33,6 +36,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from fetch_news_archive import DEFAULT_MAX_PAGES, fetch_archive
+from lseg_client import LsegClientError, LsegHostClient, require_health
 
 from app.clock import UTC, now_utc
 from app.news.dedupe import dedupe
@@ -71,10 +75,17 @@ def _session_is_open(state: str) -> bool:
     return "state = OpenState.Opened" in state
 
 
-def _reopen_session(ld: Any) -> str:
-    """Reopen the Desktop session before a retry and return its real state."""
-    ld.open_session()
-    return _session_state(ld)
+def _recheck_session(ld: Any) -> str:
+    """Recheck host health before a retry; never open a second session."""
+    health = getattr(ld, "health", None)
+    state = (
+        str(health().get("state", ""))
+        if callable(health)
+        else _session_state(ld)
+    )
+    if not _session_is_open(state):
+        raise RuntimeError(f"LSEG session host is not open: {state}")
+    return state
 
 
 def _read_archive(path: Path) -> list[Story]:
@@ -154,8 +165,8 @@ def _relevant_story_permids(
 
     Completed queries are written after each PermID. Each PermID uses the
     smaller reliability count. A vendor timeout is retried with a bounded count;
-    before each retry the Desktop session is reopened and checked for real.
-    A final failure stops the run with the exact error.
+    before each retry the single host's health is rechecked. A final failure
+    stops the run with the exact error.
     """
     start = datetime.fromisoformat(str(manifest["start_utc"])).astimezone(UTC)
     end = datetime.fromisoformat(str(manifest["end_utc"])).astimezone(UTC)
@@ -201,16 +212,11 @@ def _relevant_story_permids(
                     max_pages=DEFAULT_MAX_PAGES,
                 )
                 break
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - retry a transient vendor failure
                 errors.append(f"attempt {attempt}: {type(exc).__name__}: {exc}")
                 if attempt < MAX_QUERY_RETRIES:
-                    reopened = _reopen_session(ld)
-                    if not _session_is_open(reopened):
-                        raise RuntimeError(
-                            f"LSEG session is not open before retry {attempt + 1} "
-                            f"for PermID {permid}: {reopened}"
-                        ) from exc
-                    errors.append(f"attempt {attempt}: reopened_session {reopened}")
+                    rechecked = _recheck_session(ld)
+                    errors.append(f"attempt {attempt}: rechecked_session {rechecked}")
                     time.sleep(RETRY_PAUSE_S)
         if rows is None or stats is None:
             raise RuntimeError(f"PermID query {permid} failed after {MAX_QUERY_RETRIES} attempts: {errors}")
@@ -419,15 +425,19 @@ def main(argv: list[str] | None = None) -> int:
             story.story_id, story.published_at, story.source_code, story.headline, ingested_at
         )
 
-    import lseg.data as ld
-
-    ld.open_session()
-    session_state = _session_state(ld)
+    try:
+        health = require_health()
+    except LsegClientError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    session_state = str(health.get("state", ""))
     if not _session_is_open(session_state):
-        raise RuntimeError(f"LSEG session is not open: {session_state}")
+        print(f"LSEG session host is not open: {session_state}", file=sys.stderr)
+        return 2
+    client = LsegHostClient()
     limiter = RateLimiter()
     evidence, query_stats = _relevant_story_permids(
-        ld,
+        client,
         limiter,
         manifest,
         archive_ids,

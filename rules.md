@@ -114,6 +114,8 @@ Requirements: Workspace must be running and logged in on the same machine. If Wo
 
 There is no `ld.session.get_open_state()` in 2.1.1. Use `ld.session.get_default()`, which prints the session state including `state = OpenState.Opened`.
 
+**One session owner per machine.** Start `scripts/lseg_session_host.py --serve` once. It opens the single Desktop session, verifies it with one real `ld.get_data(".NSEI", fields=["TR.PriceClose"])` call, and serves whitelisted vendor calls on `127.0.0.1:9001`. Job scripts must check host health through `scripts/lseg_client.py`, must not call `ld.open_session()`, and must stop with a clear instruction if the host is absent. The host runs a health call every 30 seconds and closes the session with `ld.close_session()` on SIGINT, SIGTERM, `python scripts/lseg_client.py --shutdown` and normal exit. The root `lseg-data.config.json` sets the library HTTP timeout to 60 seconds and file logging to `logs/lseg-data-lib.log`. This is a reliability rule, not a trading logic change. A genuine Workspace outage still requires the user to restart Workspace; no script may kill or restart it.
+
 ### 3.3 News headlines
 
 ```python

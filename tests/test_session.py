@@ -12,6 +12,7 @@ from collections.abc import Callable
 
 import pytest
 
+from app import session as session_module
 from app.session import HealthStatus, LsegSession, SessionError, SessionTimeout, _call_with_timeout
 
 
@@ -96,3 +97,51 @@ def test_closed_probe_is_believed_immediately(monkeypatch: pytest.MonkeyPatch) -
     status, _ = session.health_check()
     assert status is HealthStatus.CLOSED
     assert len(calls) == 1
+
+
+def test_live_session_methods_do_not_use_daemon_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The timeout helper stays testable, but no live path abandons a thread."""
+
+    class Frame:
+        empty = False
+
+    class FakeSession:
+        def get_default(self) -> str:
+            return "state = OpenState.Opened"
+
+    class FakeLD:
+        def __init__(self) -> None:
+            self.session = FakeSession()
+            self.open_calls = 0
+            self.close_calls = 0
+            self.data_calls = 0
+
+        def open_session(self) -> None:
+            self.open_calls += 1
+
+        def close_session(self) -> None:
+            self.close_calls += 1
+
+        def get_data(self, *args: object, **kwargs: object) -> Frame:
+            del args, kwargs
+            self.data_calls += 1
+            return Frame()
+
+    fake = FakeLD()
+
+    def forbidden(*args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise AssertionError("the daemon-thread timeout wrapper must not be used")
+
+    monkeypatch.setattr(session_module, "_call_with_timeout", forbidden)
+    monkeypatch.setattr(session_module, "_ld", lambda: fake)
+
+    session = LsegSession()
+    session.open()
+    status, _ = session.health_check()
+    session.close()
+
+    assert status is HealthStatus.OK
+    assert fake.open_calls == 1
+    assert fake.close_calls == 1
+    assert fake.data_calls >= 2

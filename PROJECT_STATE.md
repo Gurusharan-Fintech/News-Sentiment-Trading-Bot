@@ -2,12 +2,12 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05T03:38:53.698943+05:30 (2026-12-04T22:08:37.107486Z).
+Last updated: 2026-12-05T23:09:23.662902+05:30 (2026-12-05T17:39:22.728272Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 extension correction. The LSEG gate passed, the metadata
-build completed with 67 PermID queries, and the labelled report produced a new
-STOP result. The original two-pair STOP result is unchanged.
+Updated by: LSEG session stability fix. One session host owns the Desktop
+session, job scripts use a local client, the library timeout is 60 seconds, and
+a clean shutdown was demonstrated. Both Stage 8 STOP reports remain unchanged.
 
 ---
 
@@ -2500,9 +2500,129 @@ committed.
 
 ---
 
+## LSEG session stability fix — one owner, one handshake, clean close
+
+**Status on 2026-12-05T17:39:22Z: reliability fix complete locally.** This does
+not change Stage 7 or Stage 8 decision logic. Both STOP reports remain visible
+and unchanged: the original report
+`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc` and the
+extension report `78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3`.
+
+### Evidence recorded
+
+1. Supplied session inspection: the handshake token `exp` is 14 days after
+   `iat`. Short token expiry is not the cause of the repeated timeouts.
+2. Supplied 120-second idle test: a real data call still returned data and the
+   session stayed `OpenState.Opened`.
+3. Supplied live-runner observation: the runner stayed healthy for over 36
+   minutes with 33-second health polls.
+4. Supplied and reproduced failure pattern: archive scripts called
+   `ld.open_session()` without `close_session()`, leaving stale `CLOSE_WAIT`
+   sockets from exited Python processes. A forced stop of the first host in
+   this fix killed it before its signal handler ran; the log had one `open`
+   event and no `close`. An explicit `--shutdown` control was added after that
+   observation.
+5. Verified from installed `lseg-data` 2.1.1 code: `_config_defaults.py` sets
+   `http.request-timeout` to 20 seconds by default, while the old
+   `LsegSession._probe` gave up at 12 seconds and abandoned the daemon thread.
+   `app/session.py` now calls the vendor directly and relies on the configured
+   60-second library timeout.
+
+### Exact changed files
+
+```text
+lseg-data.config.json
+scripts/lseg_session_host.py
+scripts/lseg_client.py
+src/app/session.py
+scripts/fetch_news_archive.py
+scripts/build_stage8_extension_db.py
+docs/LSEG-SYNTAX.md
+rules.md
+tests/test_lseg_session_host.py
+tests/test_lseg_client.py
+tests/test_session.py
+tests/test_build_stage8_extension_db.py
+tests/test_fetch_news_archive.py
+PROJECT_STATE.md
+```
+
+`lseg-data.config.json` contains no credential. It sets
+`http.request-timeout` to 60 and file logging to `logs/lseg-data-lib.log`.
+The host verifies the config through the library: timeout `60`,
+`log_file_enabled True`, `log_file_name logs/lseg-data-lib.log`.
+
+### Design
+
+`scripts/lseg_session_host.py --serve` is the only process that opens a Desktop
+session. It verifies with one real `.NSEI` `TR.PriceClose` call, serves
+whitelisted calls on `127.0.0.1:9001`, logs to
+`logs/lseg_session_host.jsonl`, runs a 30-second health call, and closes the
+session on SIGINT, SIGTERM, `--shutdown` and normal exit. The vendor whitelist
+is only `get_headlines`, `get_data`, `get_historical_price_summaries` and
+`discovery.search`; `shutdown` is a host control, not a vendor call.
+
+`scripts/lseg_client.py` never opens a session. It provides `--health`,
+`--request METHOD` and `--shutdown`. If the host is absent it fails with:
+`Start the one LSEG session host with: python scripts/lseg_session_host.py --serve`.
+
+`fetch_news_archive.py` and `build_stage8_extension_db.py` now check host health
+first and send every vendor call through the client. Their retry path rechecks
+host health and never opens another session. Source checks confirm neither job
+script contains `open_session`.
+
+### Live single-host proof
+
+First host start:
+
+```text
+open event 2026-12-05T17:30:33.128087+00:00
+state state = OpenState.Opened
+five health responses 17:30:56Z, 17:31:00Z, 17:31:03Z, 17:31:07Z, 17:31:10Z
+host event totals open=1, request=7, health=2, error=0
+real client call utc 2026-12-05T17:31:30.967081+00:00
+shape (1, 2), columns ['Instrument', 'Price Close'], value ['.NSEI', 25698.9]
+```
+
+Second host start, after adding the explicit shutdown control:
+
+```text
+health 2026-12-05T17:35:16.232055+00:00 -> OpenState.Opened
+shutdown 2026-12-05T17:35:20.913879+00:00 -> {"ok": true, "shutdown": true}
+close event 2026-12-05T17:35:21.246769+00:00
+```
+
+Final socket check showed `127.0.0.1:9000 LISTENING` for Workspace and only
+`TIME_WAIT` rows on ports 9000 and 9001. There was no `CLOSE_WAIT` socket.
+
+### Verification
+
+```text
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-lseg-stability-final-20261206T0138" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+264 passed, 6 warnings in 157.43s
+
+git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff --exit-code bc6da94 -- reports/backtest_stage1.json reports/backtest_stage1.md reports/data_validation_stage1.json reports/backtest_stage1_extension.json reports/backtest_stage1_extension.md reports/data_validation_stage8_extension.json src/app/backtest.py scripts/backtest_runner.py
+stage_files_diff_exit=0
+```
+
+The six warnings are existing NumPy `Timedelta` deprecation warnings in Stage 4
+tests. No new warning was introduced.
+
+### Known limitation
+
+A genuine Workspace outage still needs the user to restart Workspace. No script
+may kill or restart it, and no client may start a second fallback session.
+
+---
+
 ## Exact next step
 
-Both Stage 8 results are STOP. Do not tune either result, buy intraday data,
-start Stage 9, activate trading or claim a live session. If a later extension is
-requested, preserve both report ids and label the new input separately. Stage 10
-remains unstarted.
+Both Stage 8 results are STOP. Start one host only when vendor work is needed:
+`python scripts/lseg_session_host.py --serve`. Confirm `--health`, run the job,
+then `python scripts/lseg_client.py --shutdown`. Do not tune either result, buy
+intraday data, start Stage 9, activate trading or claim a live session. If a
+later extension is requested, preserve both report ids and label the new input
+separately. Stage 10 remains unstarted.
