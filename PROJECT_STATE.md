@@ -3087,6 +3087,11 @@ All checks passed!
 276 passed, 6 warnings in 24.13s
 ```
 
+CI is green on commit `79a6923d5f2a3b9c25dc816504d735a0f32abe68`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47570983923
+The news CSV, partial query evidence, bhavcopy zips, databases, runner roots
+and host logs were not committed.
+
 ### Exact deviations and limitations
 
 1. The pre-registration was not changed. Commit `7582574` still precedes the
