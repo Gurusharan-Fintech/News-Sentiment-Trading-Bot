@@ -2794,6 +2794,11 @@ git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff
 reports_diff_exit=0
 ```
 
+CI is green on commit `0c2011f7aeb6f9d607f0de93e4aaee27b5296fed`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47556973640
+The news CSVs, bhavcopy zips, extension databases, query evidence, runner
+roots and host logs were not committed.
+
 ### Known limitations
 
 - A genuine Workspace outage still needs the user to restart Workspace. No
