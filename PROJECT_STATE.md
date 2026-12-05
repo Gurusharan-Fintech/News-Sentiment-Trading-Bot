@@ -2,13 +2,13 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-06T01:10:07.353237+05:30 (2026-12-05T19:40:07.353237Z).
+Last updated: 2026-12-06T02:53:26.322364+05:30 (2026-12-05T21:23:26.131618Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Holdout source supply. Verified LSEG daily closes and 247 NSE
-bhavcopy files now cover the pre-registered 2024-09 to 2025-08 window. The
-pre-registration still precedes the first data commit. No result or decision
-logic changed. All three STOP reports remain unchanged.
+Updated by: Holdout resume attempt. Sources passed, the archive was fetched, and
+signal-time query collection was started, but user cancellation killed the host
+and the builder. No report or score was produced. All three STOP reports remain
+unchanged.
 
 ---
 
@@ -2968,13 +2968,143 @@ are NIFTY 25, BANKNIFTY 15 and FINNIFTY 25. The holdout cost mapping must read
 `NewBrdLotQty` per date and must not apply today's 65, 30 and 60 to the full
 history.
 
+## Holdout resume attempt — interrupted, no result
+
+**Status on 2026-12-05T21:23:26Z: interrupted before completion.** The supplied
+sources passed, the Reuters archive was fetched, and boundary query collection
+was started. Two user cancellations killed the host and the builder. No
+database, validation, report or score was produced. All three STOP reports and
+their ids remain unchanged:
+`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`,
+`78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3` and
+`7ff6ccf73e19d9198a0adbcc08872b95600184d4c39d3a59b138a779567c99cf`.
+
+### Supplied source verification
+
+```text
+price rows 753
+price RICs .NSEI .NSEBANK .NIFTYFIN
+price first 2024-09-02
+price last 2025-09-03
+price sha256 6427396b1da3a4455363bf0463b4e287fcefd8b2957e38e4cf68dfcc0ff69e68
+price sha match True
+
+bhavcopy manifest rows 247
+bhavcopy date range 2024-09-02 to 2025-08-29
+failed rows 0
+zip sha256 and byte-size failures 0
+CSV member failures 0
+TradDt failures 0
+row-count failures 0
+distinct NewBrdLotQty sets 7
+```
+
+All 247 zips were verified locally. No supplied source was refetched.
+
+### Archive fetch
+
+```text
+start 2024-09-01T00:00:00+00:00
+end 2025-09-01T00:00:00+00:00
+order_by newToOld
+count 250
+max_pages 2500
+page_count 538
+raw_row_count 134006
+rows_after_story_id_dedupe 134002
+coverage_complete True
+capped False
+canonical_csv_sha256 31a33d25bce97a572763d0a0044a596f903a30561a7bc7d60a6167dbb1aa58e8
+raw_file_sha256 c1024afb636fc167921268268b100e00ea291d8fbb8d04f2ce24056e56667b2b
+```
+
+The CSV is gitignored. The manifest is tracked. No row from the 2026-09 to
+2026-12 or 2025-09 to 2026-09 archive was reused.
+
+### Scripts added
+
+```text
+scripts/build_stage8_holdout_db.py
+scripts/run_stage8_holdout.py
+tests/test_build_stage8_holdout_db.py
+tests/test_run_stage8_holdout.py
+```
+
+The builder derives each D boundary from `overnight_window(D, config.market)`,
+queries each PermID over the 24 hours ending at that boundary, stores only
+returned `P:` codes, sets `resolved_at` and routing `created_at` to the boundary,
+and writes resumable JSONL evidence. It never calls `open_session`,
+`get_historical_price_summaries` or `Definition`. The runner copies the supplied
+holdout price and bhavcopy manifests into an isolated root without touching
+Stage 7 or Stage 8 code.
+
+### Interruption and host evidence
+
+The first host was started on the default log. It opened once and served the
+archive fetch, then was killed by a user cancellation with no close event. The
+main log now has 5 opens and 3 closes in total, with the last event at
+`2026-12-05T20:34:01.649623+00:00`.
+
+A second host was started with `logs/lseg_session_host_holdout.jsonl` so the
+resumed run could have a clean log. It opened once at the dedicated log, served
+2,468 requests, and was then cancelled by the user with no close event. The
+dedicated log has 1 open and 0 closes. The cancellation instruction explicitly
+said not to restart or retry that host, so no host was restarted.
+
+The builder failed when the host disappeared:
+`ConnectionResetError` followed by `ConnectionRefusedError`, wrapped as
+`LsegClientError: LSEG session host is not running on 127.0.0.1:9001`.
+Partial evidence remains:
+
+```text
+evidence_rows 2229
+sessions 34
+permids 67
+last_session 2024-10-31
+last_permid 4295872752
+database absent
+validation absent
+report absent
+```
+
+The one-open/one-close host verification item is **not met** for this attempt.
+Final socket check showed Workspace `LISTENING` on 9000 and `TIME_WAIT` rows on
+9000/9001, with no `CLOSE_WAIT` on either port.
+
+### Verification
+
+```text
+git diff --exit-code 20e603f -- src/app/backtest.py scripts/backtest_runner.py
+code_diff_exit=0
+
+git diff --exit-code HEAD -- reports/backtest_stage1.json reports/backtest_stage1_extension.json reports/backtest_stage1_earlier.json
+reports_diff_exit=0
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-holdout-resume-20261206T0435" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+276 passed, 6 warnings in 24.13s
+```
+
+### Exact deviations and limitations
+
+1. The pre-registration was not changed. Commit `7582574` still precedes the
+   data commit `57f1a8e` and this fetch work.
+2. The holdout window is unchanged and disjoint from all three prior windows.
+3. Partial query evidence is not a result. It was written before cancellation
+   and is safe to resume, but it covers only 34 of the required session days.
+4. Two host starts occurred because the first was killed by user cancellation.
+   The second was also killed by user cancellation and was not restarted.
+5. No GO/STOP decision was made. No tuning, Stage 9, broker, live order, LLM
+   provider or intraday data purchase occurred.
+
 ### Exact next step
 
-Use these two holdout sources in a labelled runner root. Do not overwrite the
-original price file, original bhavcopy manifest, existing reports or report ids.
-A new wrapper may copy `lseg_index_prices_holdout.csv` into the isolated root as
-`data/backtest/lseg_index_prices.csv` and `manifest_holdout.csv` as
-`data/bhavcopy/manifest.csv` without changing `src/app/backtest.py` or
-`scripts/backtest_runner.py`. Keep the pre-registration commit before the first
-data commit.
+Do not claim a holdout result. With explicit user approval, start one fresh
+host, confirm `--health`, rerun `scripts/build_stage8_holdout_db.py` to resume
+from the 2,229 JSONL records, then run `scripts/run_stage8_holdout.py` and apply
+the pre-registered GO rule. Shut down with `--shutdown` only after the job
+finishes. Preserve all three report ids and keep the pre-registration commit
+before any data or fetch commit. Stage 10 remains unstarted.
 

@@ -1,0 +1,45 @@
+{
+  "canonical_csv_sha256": "31a33d25bce97a572763d0a0044a596f903a30561a7bc7d60a6167dbb1aa58e8",
+  "capped": false,
+  "columns": [
+    "story_id",
+    "published_at_utc",
+    "source_code",
+    "headline"
+  ],
+  "count": 250,
+  "coverage_complete": true,
+  "csv_path": "data\\news\\lseg_reuters_holdout.csv",
+  "cursor_rule": "cursor = min(localised index) - 1 second; stop on empty page or cursor <= start",
+  "dedupe_definitions": {
+    "story_id": "Remaining page overlaps are collapsed by story id, keeping first in publication order.",
+    "timestamp": "Rows outside [start,end) are removed by UTC timestamp; exact repeats keyed by (published_at_utc, story_id) are collapsed. Timestamp is not used as the story key."
+  },
+  "end_utc": "2025-09-01T00:00:00+00:00",
+  "fetched_at_utc": "2026-12-05T20:29:43.616675+00:00",
+  "first_published_at_utc": "2024-09-01T04:10:02.514000+00:00",
+  "label": "live LSEG archive fetch, not stored history",
+  "last_published_at_utc": "2025-08-31T23:42:36.065000+00:00",
+  "max_pages": 2500,
+  "named_source": "LSEG Desktop news headlines, source:RTRS",
+  "order_by": "newToOld",
+  "page_count": 538,
+  "query": "(G:5B) AND source:RTRS",
+  "rate_limiter_snapshot": {
+    "day": 538,
+    "minute": 25,
+    "per_day": 10000,
+    "per_minute": 300,
+    "warned": 0
+  },
+  "raw_file_sha256": "c1024afb636fc167921268268b100e00ea291d8fbb8d04f2ce24056e56667b2b",
+  "raw_row_count": 134006,
+  "rows_after_story_id_dedupe": 134002,
+  "rows_after_timestamp_dedupe": 134006,
+  "session_state": "DesktopSession\n\t\tname = workspace\n\t\tconnection = DesktopConnection\n\t\tstream_auto_reconnection = True\n\t\thandshake_url = http://localhost:9000/api/handshake\n\t\tstate = OpenState.Opened\n\t\tsession_id = 0\n\t\tlogger_name = sessions.desktop.workspace.0",
+  "source_code_counts": {
+    "NS:RTRS": 134002
+  },
+  "start_utc": "2024-09-01T00:00:00+00:00",
+  "unique_story_ids": 134002
+}
