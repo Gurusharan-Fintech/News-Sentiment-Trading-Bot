@@ -2,13 +2,13 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-06T00:39:52.145991+05:30 (2026-12-05T19:09:52.145991Z).
+Last updated: 2026-12-06T00:44:41.145777+05:30 (2026-12-05T19:14:41.005380Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Gate conclusion correction. The three STOP decisions are unchanged.
-The false claim that all three intervals contain the majority baseline was
-corrected in the code and recorded in a correction note. All three reports keep
-their original ids.
+Updated by: Stage 8 evidence gap pre-registration and source verification. The
+pre-registered holdout is blocked before any vendor fetch because the required
+bhavcopy and LSEG price inputs have zero rows in the chosen window. All three
+STOP reports remain unchanged.
 
 ---
 
@@ -2827,12 +2827,95 @@ valid. The correction is recorded in `reports/gate_conclusion_correction.md`.
 This is a wording defect only. No result, sample, price, cost, hit rate,
 interval or report id changed.
 
-## Exact next step
+## Stage 8 evidence gap closure — blocked before vendor fetch
 
-All three Stage 8 results are STOP. The evidence gap is still open: there is no
-held-out result that beats the majority baseline with positive net edge using
-inputs known at the D session boundary. Do not tune any result, buy intraday
-data, start Stage 9, activate trading or claim a live session. For any later
-vendor job, start one host, confirm `--health`, run the job, then `--shutdown`.
-Preserve all three report ids and label any new input separately. Stage 10
-remains unstarted.
+**Status on 2026-12-05T19:14:41Z: pre-registered, then blocked at source
+verification.** No vendor fetch, no scoring, no new report and no Stage 9 work.
+All three STOP reports remain visible and unchanged:
+`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`,
+`78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3` and
+`7ff6ccf73e19d9198a0adbcc08872b95600184d4c39d3a59b138a779567c99cf`.
+
+### Pre-registration
+
+`docs/STAGE8_EVIDENCE_GAP_PREREG.md` was written and committed before any vendor
+call.
+
+```text
+pre_registration_utc 2026-12-05T19:13:09.661682Z
+pre_registration_commit 7582574b6c2e1ab16242c4e15cba569aef040ff0
+pre_registration_file_sha256 fac0cbaccf111c2767f3be3181c9e9517a697ca2459d3d76ade7b525f1fc2c7c
+commit_order 7582574 -> 20e603f -> 3c9027e
+```
+
+The window is `2024-09-01T00:00:00Z` to `2025-08-31T23:59:59Z`, disjoint from
+all three prior windows. The session boundary is computed by
+`app.clock.overnight_window(D, config.market)`. Signal-time metadata must come
+from PermID queries over the 24 hours ending at that boundary. No post-publication
+`Definition` call and no invented `event_code` may be used. GO requires the
+Wilson interval wholly above the baseline, positive net edge, all metadata known
+at the boundary, passing source gates and deterministic report/replay. STOP
+otherwise. A GO still requires user approval before any forward test.
+
+### Code identity
+
+```text
+git diff --exit-code 20e603f -- src/app/backtest.py scripts/backtest_runner.py
+diff_exit=0
+
+src/app/backtest.py SHA256 c16891aa43374d2395c5a63222ab3729f1694c42682212b1e730ac86093b6c63
+scripts/backtest_runner.py SHA256 cec1e3e9dc4b42008f1353e43468578f52fc6a1ac19663cac9c728532e26d2ec
+```
+
+Stage 7 and Stage 8 decision logic were not changed.
+
+### Source verification blocker
+
+The requested window fails on two independent stored sources:
+
+```text
+data/bhavcopy/manifest.csv
+manifest_rows 311
+first_source_date 2025-09-01
+last_source_date 2026-12-04
+holdout_dates 0
+missing_zips 0
+
+data/backtest/lseg_index_prices.csv
+rows 938
+first_date 2025-09-01
+last_date 2026-12-04
+holdout_dates 0
+rics .NSEI .NSEBANK .NIFTYFIN
+```
+
+There are no bhavcopy manifest rows and no LSEG price rows inside
+`2024-09-01..2025-08-31`. Missing rows were not invented and no score was run.
+The scope requires both sources to pass before scoring, so the run stopped here.
+
+### Host and socket evidence
+
+No session host was started for this attempt. No vendor call was made through
+the host, there was no second handshake, and no open or close event was added.
+The socket check showed Workspace `LISTENING` on port 9000 and no `CLOSE_WAIT`
+on ports 9000 or 9001.
+
+### Verification
+
+```text
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-holdout-blocked-20261206T0318" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+270 passed, 6 warnings in 16.89s
+```
+
+### Exact next step
+
+Supply a verified bhavcopy manifest and LSEG daily price history for the
+pre-registered holdout window, or choose a new disjoint window whose sources are
+already verified. If the window changes, write and commit a new pre-registration
+before any vendor call. Do not tune any result, buy intraday data, start Stage 9,
+activate trading or claim a live session. Preserve all three report ids and keep
+the pre-registration commit before the first data commit. Stage 10 remains
+unstarted.
