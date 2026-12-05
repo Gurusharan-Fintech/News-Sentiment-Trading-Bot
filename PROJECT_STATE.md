@@ -2,12 +2,12 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-05T23:09:23.662902+05:30 (2026-12-05T17:39:22.728272Z).
+Last updated: 2026-12-06T00:29:24.139263+05:30 (2026-12-05T18:59:23.989613Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: LSEG session stability fix. One session host owns the Desktop
-session, job scripts use a local client, the library timeout is 60 seconds, and
-a clean shutdown was demonstrated. Both Stage 8 STOP reports remain unchanged.
+Updated by: Stage 8 additional evidence. A third labelled result was produced
+from an earlier LSEG archive through one session host. All three STOP results
+remain visible and unchanged.
 
 ---
 
@@ -2623,11 +2623,192 @@ may kill or restart it, and no client may start a second fallback session.
 
 ---
 
+## Stage 8 additional evidence — earlier archive, separate label
+
+**Status on 2026-12-05T18:59:23Z: third labelled result complete locally with
+STOP.** No Stage 9, broker, live order, LLM provider, intraday backtest or
+tuning was done. All three STOP results remain visible:
+
+1. Original: `57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`
+2. Extension: `78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3`
+3. Earlier: `7ff6ccf73e19d9198a0adbcc08872b95600184d4c39d3a59b138a779567c99cf`
+
+### Exact commands
+
+```text
+python scripts/lseg_session_host.py --serve
+python scripts/lseg_client.py --health
+
+python scripts/fetch_news_archive.py --start 2025-09-01T00:00:00Z --end 2026-09-01T00:00:00Z --count 250 --max-pages 2000 --output data/news/lseg_reuters_archive_2025_09_2026_08.csv --manifest data/news/lseg_reuters_archive_2025_09_2026_08_manifest.json
+
+python scripts/build_stage8_extension_db.py --archive data/news/lseg_reuters_archive_2025_09_2026_08.csv --manifest data/news/lseg_reuters_archive_2025_09_2026_08_manifest.json --database data/stage8_extension_earlier/sentiment.db --lags data/stage8_extension_earlier/lookahead_lag.json --query-evidence data/stage8_extension_earlier/permid_query_evidence.json --validation reports/data_validation_stage8_extension_earlier.json --permid-count 250
+
+python scripts/build_stage8_extension_db.py --archive data/news/lseg_reuters_archive_2025_09_2026_08.csv --manifest data/news/lseg_reuters_archive_2025_09_2026_08_manifest.json --database data/stage8_extension_earlier/sentiment.db --lags data/stage8_extension_earlier/lookahead_lag.json --query-evidence data/stage8_extension_earlier/permid_query_evidence.json --validation reports/data_validation_stage8_extension_earlier.json --permid-count 250 --resume
+
+python scripts/run_stage8_extension.py --database data/stage8_extension_earlier/sentiment.db --validation reports/data_validation_stage8_extension_earlier.json --report-json reports/backtest_stage1_earlier.json --report-md reports/backtest_stage1_earlier.md --evidence data/stage8_extension_earlier/report_run_evidence.json
+
+python scripts/lseg_client.py --shutdown
+```
+
+The second build command is the resumed run after a relative-path validation
+error. It reused the 67 completed PermID queries and did not make a second set
+of vendor metadata queries.
+
+### Earlier archive
+
+```text
+query (G:5B) AND source:RTRS
+start_utc 2025-09-01T00:00:00+00:00
+end_utc 2026-09-01T00:00:00+00:00
+order_by newToOld
+count 250
+max_pages 2000
+page_count 625
+raw_row_count 155773
+rows_after_timestamp_dedupe 155708
+rows_after_story_id_dedupe 132691
+unique_story_ids 132691
+coverage_complete true
+capped false
+first_published_at_utc 2025-09-01T00:01:04.838000+00:00
+last_published_at_utc 2026-08-31T23:49:57+00:00
+canonical_csv_sha256 fb36fc3f91dd1a8073c589880e8f89da1dc57035119c45ddc9ca9950600a333f
+raw_file_sha256 047f325fb8ab172d2e7a5b4a5bce9f3e9b38abf3e0d44912ccabd7b3c4537a32
+```
+
+The CSV is gitignored. The manifest is tracked. No row from the 2026-09 to
+2026-12 archive was reused. The bounds are adjacent, not overlapping.
+
+### Earlier database and validation
+
+```text
+news_items_rows 132691
+story_meta_rows 17927
+index_routing_rows 32713
+permid_query_calls 67
+permid_request_count 250
+permid_prefilter_story_ids 17927
+metadata_definition_calls 0
+metadata_cache_hits 0
+dedupe_survivors 17370
+dedupe_suppressions 557
+label live_lseg_archive_2025_09_01_to_2026_09_01
+```
+
+Original extension DB hash before and after:
+`366a2a51bd4381a6b6c677ad7e5dcec1f0768ec45c28ca94647c3efe1af80b27`.
+
+Look-ahead lag, in seconds after publication:
+
+| Index | Routed stories | Metadata min | Metadata max | Routing min | Routing max |
+|---|---:|---:|---:|---:|---:|
+| nifty | 16142 | 8281510.05 | 39801133.738 | 8283511.762 | 39803072.167 |
+| banknifty | 2468 | 8310141.14 | 39786295.768 | 8312092.671 | 39788038.54 |
+| finnifty | 2971 | 8290179.438 | 39800092.724 | 8291898.761 | 39801810.621 |
+| sensex | 11132 | 8282867.291 | 39801133.738 | 8284918.122 | 39803072.168 |
+
+### Third labelled report
+
+```text
+report_id 7ff6ccf73e19d9198a0adbcc08872b95600184d4c39d3a59b138a779567c99cf
+sample_size 163
+hits 52
+hit_rate 0.319018
+wilson_95 0.252338 0.394033
+baseline 0.533742
+gross_edge_pct 0.014721
+cost_pct 1.554601
+net_edge_pct -1.539880
+cost_share 105.604307
+report_twice_byte_identical True
+replay_twice_byte_identical True
+```
+
+**Gate conclusion: STOP.** The Wilson interval includes the majority-class
+baseline and net edge is negative. No intraday data purchase and no Stage 9
+work.
+
+### Host evidence
+
+Baseline before this job: 3 opens, 2 closes, 17 requests. This job added:
+
+```text
+open 1
+close 1
+health events 120
+request events 902
+health requests 74
+get_headlines vendor requests 827
+shutdown requests 1
+error events 2
+open_ts 2026-12-05T17:51:10.033375+00:00
+close_ts 2026-12-05T18:58:38.015470+00:00
+```
+
+The two errors were keepalive `.NSEI` `TR.PRICECLOSE` calls that returned
+`{"code":500,"message":"Network Error"}` at `18:40:26Z` and `18:43:08Z`. The
+session stayed `OpenState.Opened`; no second handshake occurred. Final socket
+check showed Workspace `LISTENING` on 9000, `TIME_WAIT` rows only, and no
+`CLOSE_WAIT` on ports 9000 or 9001.
+
+### Exact deviations
+
+1. Archive fetch uses `newToOld` with backward cursor paging. `oldToNew` is not
+   used for archive windows.
+2. The earlier fetch requests 250 headlines per page. The page cap was raised
+   to 2000 so a 12-month window could be proven complete rather than capped.
+3. Metadata comes from verified constituent PermID query membership, not one
+   `Definition` call per story. Only `P:` codes are guaranteed; genuine cached
+   codes are merged where available. No code is invented.
+4. Both the archive fetch and the 67 PermID queries use `--count 250` as a fetch
+   reliability measure. This does not change Stage 7 or Stage 8 decision logic.
+5. The host-client JSON boundary decoded some duplicate-timestamp pages with a
+   plain index and a `versionCreated` column. `fetch_news_archive.py` now
+   restores that column as the UTC index before dedupe. No story is invented.
+6. The validation label is derived from manifest UTC bounds. Relative job paths
+   in the builder and runner wrappers are now resolved against the project root.
+7. The first fetch attempt failed on an empty page with a `RangeIndex`; the
+   second failed on a duplicate-timestamp page decoded as an integer index.
+   Both were fixed before data was written or scored. The first builder run
+   completed its vendor work but failed writing validation on a relative path;
+   the resumed run reused its 67-query evidence.
+8. The run wrapper printed deterministic report/replay success and wrote all
+   artifacts, then failed its final print on a relative evidence path. The path
+   fix was added afterward. The blocked command was not rerun.
+9. The fetched CSV, extension database, query evidence, lags, runner roots and
+   host logs are gitignored. Only manifests and reports are tracked.
+
+### Verification
+
+```text
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-earlier-final-20261206T0208" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+269 passed, 6 warnings in 17.14s
+
+git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff --exit-code 8492351 -- src/app/backtest.py scripts/backtest_runner.py
+code_diff_exit=0
+
+git -C "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot" diff --exit-code HEAD -- reports/backtest_stage1.json reports/backtest_stage1_extension.json reports/data_validation_stage1.json reports/data_validation_stage8_extension.json
+reports_diff_exit=0
+```
+
+### Known limitations
+
+- A genuine Workspace outage still needs the user to restart Workspace. No
+  script may kill or restart it.
+- Two keepalive network errors occurred during this long job, but the session
+  stayed open and all vendor work completed through the same host.
+- The earlier result is another daily-resolution check, not an intraday
+  backtest. Costs remain the documented daily proxy.
+
+---
+
 ## Exact next step
 
-Both Stage 8 results are STOP. Start one host only when vendor work is needed:
-`python scripts/lseg_session_host.py --serve`. Confirm `--health`, run the job,
-then `python scripts/lseg_client.py --shutdown`. Do not tune either result, buy
-intraday data, start Stage 9, activate trading or claim a live session. If a
-later extension is requested, preserve both report ids and label the new input
-separately. Stage 10 remains unstarted.
+All three Stage 8 results are STOP. Do not tune any result, buy intraday data,
+start Stage 9, activate trading or claim a live session. For any later vendor
+job, start one host, confirm `--health`, run the job, then `--shutdown`. Preserve
+all three report ids and label any new input separately. Stage 10 remains
+unstarted.

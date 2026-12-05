@@ -29,6 +29,12 @@ REPORT_MD = ROOT / "reports" / "backtest_stage1_extension.md"
 EVIDENCE = ROOT / "data" / "stage8_extension" / "report_run_evidence.json"
 
 
+def _resolve_path(value: str | Path) -> Path:
+    """Resolve job arguments relative to the project root."""
+    path = Path(value)
+    return path if path.is_absolute() else ROOT / path
+
+
 def build_run_root(root: Path, destination: Path, db_path: Path, validation_path: Path) -> Path:
     """Copy the unchanged code and extension inputs into a fresh runner root."""
     destination.mkdir(parents=True, exist_ok=False)
@@ -76,7 +82,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--evidence", default=str(EVIDENCE))
     args = parser.parse_args(argv)
 
-    validation_path = Path(args.validation)
+    validation_path = _resolve_path(args.validation)
+    db_path = _resolve_path(args.database)
+    report_json_path = _resolve_path(args.report_json)
+    report_md_path = _resolve_path(args.report_md)
+    evidence_path = _resolve_path(args.evidence)
     validation = json.loads(validation_path.read_text(encoding="utf-8"))
     if validation.get("gate", {}).get("lseg") != "pass":
         raise ValueError("extension validation gate lseg is not pass")
@@ -85,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
 
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     destination = ROOT / "data" / "stage8_extension" / f"runner_root_{stamp}"
-    build_run_root(ROOT, destination, Path(args.database), validation_path)
+    build_run_root(ROOT, destination, db_path, validation_path)
 
     stdout_a = _run(destination, "--report")
     json_a = (destination / "reports" / "backtest_stage1.json").read_bytes()
@@ -101,8 +111,6 @@ def main(argv: list[str] | None = None) -> int:
     if report_id == ORIGINAL_REPORT_ID:
         raise RuntimeError("extension report id equals the original headline report id")
 
-    report_json_path = Path(args.report_json)
-    report_md_path = Path(args.report_md)
     shutil.copy2(destination / "reports" / "backtest_stage1.json", report_json_path)
     shutil.copy2(destination / "reports" / "backtest_stage1.md", report_md_path)
 
@@ -132,7 +140,6 @@ def main(argv: list[str] | None = None) -> int:
         "cost_share_of_gross_edge": report["cost_share_of_gross_edge"],
         "gate_conclusion": report["gate_conclusion"],
     }
-    evidence_path = Path(args.evidence)
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
     evidence_path.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 

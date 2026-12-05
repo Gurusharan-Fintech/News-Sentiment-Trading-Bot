@@ -49,6 +49,26 @@ def _frame(rows: list[tuple[str, str, str, str]]) -> pd.DataFrame:
     return frame
 
 
+def test_localise_index_passes_through_a_range_index() -> None:
+    frame = pd.DataFrame(columns=["headline", "storyId", "sourceCode"])
+    result = fetch_news_archive._localise_index(frame)
+    assert isinstance(result.index, pd.RangeIndex)
+    assert list(result.columns) == ["headline", "storyId", "sourceCode"]
+
+
+def test_localise_index_restores_version_created_column() -> None:
+    frame = pd.DataFrame(
+        {
+            "versionCreated": ["2026-09-01T00:00:10+00:00", "2026-09-01T00:00:10+00:00"],
+            "storyId": ["S:1", "S:2"],
+        }
+    )
+    result = fetch_news_archive._localise_index(frame)
+    assert isinstance(result.index, pd.DatetimeIndex)
+    assert str(result.index.tz) == "UTC"
+    assert "versionCreated" not in result.columns
+
+
 def test_backward_paging_localises_utc_and_dedupes_by_story_id() -> None:
     start = datetime.fromisoformat("2026-09-01T00:00:00+00:00")
     end = datetime.fromisoformat("2026-09-01T00:01:00+00:00")

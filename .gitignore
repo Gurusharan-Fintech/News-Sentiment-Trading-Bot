@@ -19,8 +19,9 @@ data/bhavcopy/*
 data/news/*.csv
 !data/news/*_manifest.json
 
-# Stage 8 extension database, evidence and runner roots. Reports are tracked below.
+# Stage 8 extension databases, evidence and runner roots. Reports are tracked below.
 data/stage8_extension/
+data/stage8_extension_earlier/
 
 # Logs. heartbeat.log is proof the scheduler fired, not source.
 logs/*
@@ -53,3 +54,6 @@ reports/*
 !reports/data_validation_stage8_extension.json
 !reports/backtest_stage1_extension.json
 !reports/backtest_stage1_extension.md
+!reports/data_validation_stage8_extension_earlier.json
+!reports/backtest_stage1_earlier.json
+!reports/backtest_stage1_earlier.md

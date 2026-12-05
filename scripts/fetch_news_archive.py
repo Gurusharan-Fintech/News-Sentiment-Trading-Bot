@@ -46,8 +46,17 @@ FIELDS = ("story_id", "published_at_utc", "source_code", "headline")
 
 
 def _localise_index(frame: pd.DataFrame) -> pd.DataFrame:
-    """Return a copy whose index is aware UTC."""
+    """Return a copy with an aware UTC index when the index is a datetime.
+
+    An empty page crossing the host JSON boundary can decode with a plain
+    RangeIndex. It carries no instants to localise, so it is passed through.
+    """
     localised = frame.copy()
+    if not isinstance(localised.index, pd.DatetimeIndex):
+        if "versionCreated" in localised.columns:
+            localised.index = pd.to_datetime(localised["versionCreated"], utc=True)
+            localised = localised.drop(columns=["versionCreated"])
+        return localised
     if localised.index.tz is None:
         localised.index = localised.index.tz_localize(UTC)
     else:

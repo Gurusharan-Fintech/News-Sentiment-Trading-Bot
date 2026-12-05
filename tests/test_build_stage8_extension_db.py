@@ -45,6 +45,24 @@ class FakeLD:
         return {"ok": "OpenState.Opened" in self.session.state, "state": self.session.state}
 
 
+def test_resolve_path_makes_relative_job_paths_project_relative() -> None:
+    assert build_stage8_extension_db._resolve_path("data/news/example.csv") == (
+        ROOT / "data/news/example.csv"
+    )
+    absolute = ROOT / "data/news/absolute.csv"
+    assert build_stage8_extension_db._resolve_path(absolute) == absolute
+
+
+def test_validation_label_uses_manifest_bounds() -> None:
+    manifest = {
+        "start_utc": "2025-09-01T00:00:00+00:00",
+        "end_utc": "2026-09-01T00:00:00+00:00",
+    }
+    assert build_stage8_extension_db._validation_label(manifest) == (
+        "live_lseg_archive_2025_09_01_to_2026_09_01"
+    )
+
+
 def test_relevant_story_permids_uses_verified_query_and_marks_utc_resolution(
     tmp_path: Path, monkeypatch
 ) -> None:

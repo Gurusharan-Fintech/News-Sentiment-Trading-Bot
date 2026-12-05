@@ -1,0 +1,186 @@
+# Stage 8 stage one: daily-resolution backtest
+
+Report id: `7ff6ccf73e19d9198a0adbcc08872b95600184d4c39d3a59b138a779567c99cf`
+
+Question: does a stored news cluster on day D predict the sign of the D+1 index move?
+
+- Sample size: 163
+- Hits: 52
+- Hit rate: 0.319018
+- Wilson 95 percent interval: 0.252338 to 0.394033
+- Majority-class baseline: 0.533742
+- Gross edge: 0.014721 percent
+- Modelled cost: 1.554601 percent
+- Net edge: -1.539880 percent
+- Cost share of gross edge: 105.604307
+
+STOP. The Wilson interval includes the majority-class baseline and net edge is negative. No intraday data purchase and no Stage 9 work.
+
+Costs are a daily proxy, not an intraday fill. No option price or broker fill is simulated.
+SENSEX has no performance claim in this report.
+
+## Rows
+
+- nifty 2025-09-02 to 2025-09-03 driver=P:4295872979|NONE predicted=0 actual=1 hit=0 move=0.551067 percent
+- nifty 2025-09-03 to 2025-09-04 driver=P:4295872696|NONE predicted=0 actual=1 hit=0 move=0.077888 percent
+- nifty 2025-09-10 to 2025-09-11 driver=P:4295873594|NONE predicted=0 actual=1 hit=0 move=0.129740 percent
+- nifty 2025-09-11 to 2025-09-12 driver=P:4295872696|NONE predicted=0 actual=1 hit=0 move=0.433905 percent
+- nifty 2025-09-17 to 2025-09-18 driver=P:4295872696|NONE predicted=0 actual=1 hit=0 move=0.368532 percent
+- nifty 2025-09-18 to 2025-09-19 driver=P:4295873809|NONE predicted=0 actual=-1 hit=0 move=-0.379765 percent
+- banknifty 2025-09-18 to 2025-09-19 driver=P:4295873396|NONE predicted=0 actual=-1 hit=0 move=-0.481989 percent
+- finnifty 2025-09-18 to 2025-09-19 driver=P:4295873809|NONE predicted=0 actual=-1 hit=0 move=-0.640669 percent
+- nifty 2025-09-22 to 2025-09-23 driver=P:4295872696|NONE predicted=0 actual=-1 hit=0 move=-0.130345 percent
+- nifty 2025-09-23 to 2025-09-24 driver=P:4295872682|NONE predicted=-1 actual=-1 hit=1 move=-0.447367 percent
+- nifty 2025-09-24 to 2025-09-25 driver=P:4295872706|NONE predicted=0 actual=-1 hit=0 move=-0.662692 percent
+- finnifty 2025-09-24 to 2025-09-25 driver=P:5000065333|NONE predicted=0 actual=-1 hit=0 move=-0.534514 percent
+- nifty 2025-09-25 to 2025-09-26 driver=P:4295872868|NONE predicted=0 actual=-1 hit=0 move=-0.948742 percent
+- nifty 2025-09-30 to 2025-10-01 driver=P:4295872565|NONE predicted=-1 actual=1 hit=0 move=0.915034 percent
+- nifty 2025-10-07 to 2025-10-08 driver=P:4295872412|NONE predicted=1 actual=-1 hit=0 move=-0.247528 percent
+- nifty 2025-10-08 to 2025-10-09 driver=P:4295872696|NONE predicted=-1 actual=1 hit=0 move=0.541600 percent
+- nifty 2025-10-09 to 2025-10-10 driver=P:4295872868|NONE predicted=-1 actual=1 hit=0 move=0.411210 percent
+- nifty 2025-10-14 to 2025-10-15 driver=P:4295873600|NONE predicted=1 actual=1 hit=1 move=0.708079 percent
+- nifty 2025-10-15 to 2025-10-16 driver=P:4295873455|NONE predicted=1 actual=1 hit=1 move=1.033623 percent
+- nifty 2025-10-16 to 2025-10-17 driver=P:4295873131|NONE predicted=1 actual=1 hit=1 move=0.486803 percent
+- banknifty 2025-10-16 to 2025-10-17 driver=P:4295873131|NONE predicted=1 actual=1 hit=1 move=0.506421 percent
+- finnifty 2025-10-16 to 2025-10-17 driver=P:4295873131|NONE predicted=1 actual=1 hit=1 move=0.574847 percent
+- nifty 2025-10-27 to 2025-10-28 driver=P:4295872979|NONE predicted=0 actual=-1 hit=0 move=-0.114958 percent
+- nifty 2025-10-29 to 2025-10-30 driver=P:4295872979|NONE predicted=0 actual=-1 hit=0 move=-0.675715 percent
+- nifty 2025-10-30 to 2025-10-31 driver=P:4295872412|NONE predicted=1 actual=-1 hit=0 move=-0.601866 percent
+- nifty 2025-11-06 to 2025-11-07 driver=P:4295873594|NONE predicted=1 actual=-1 hit=0 move=-0.068209 percent
+- nifty 2025-11-11 to 2025-11-12 driver=P:4295872608|NONE predicted=1 actual=1 hit=1 move=0.703835 percent
+- finnifty 2025-11-11 to 2025-11-12 driver=P:4295872608|NONE predicted=1 actual=1 hit=1 move=0.212799 percent
+- nifty 2025-11-12 to 2025-11-13 driver=P:4295872565|NONE predicted=0 actual=1 hit=0 move=0.012946 percent
+- nifty 2025-11-13 to 2025-11-14 driver=P:4295872420|NONE predicted=1 actual=1 hit=1 move=0.119401 percent
+- nifty 2025-11-19 to 2025-11-20 driver=P:4295872683|NONE predicted=1 actual=1 hit=1 move=0.535454 percent
+- nifty 2025-11-20 to 2025-11-21 driver=P:4295872565|NONE predicted=-1 actual=-1 hit=1 move=-0.473424 percent
+- nifty 2025-11-25 to 2025-11-26 driver=P:4295872929|NONE predicted=0 actual=1 hit=0 move=1.238178 percent
+- nifty 2025-11-27 to 2025-11-28 driver=P:4295872671|NONE predicted=0 actual=-1 hit=0 move=-0.048063 percent
+- nifty 2025-12-01 to 2025-12-02 driver=P:4298361764|NONE predicted=0 actual=-1 hit=0 move=-0.548408 percent
+- nifty 2025-12-02 to 2025-12-03 driver=P:4295872696|NONE predicted=0 actual=-1 hit=0 move=-0.177473 percent
+- nifty 2025-12-03 to 2025-12-04 driver=P:4295872696|NONE predicted=0 actual=1 hit=0 move=0.183753 percent
+- nifty 2025-12-04 to 2025-12-05 driver=P:4298361764|NONE predicted=-1 actual=1 hit=0 move=0.586546 percent
+- nifty 2025-12-08 to 2025-12-09 driver=P:4298361764|NONE predicted=0 actual=-1 hit=0 move=-0.465707 percent
+- nifty 2025-12-09 to 2025-12-10 driver=P:4295872696|NONE predicted=0 actual=-1 hit=0 move=-0.315987 percent
+- nifty 2025-12-10 to 2025-12-11 driver=P:4298361764|NONE predicted=-1 actual=1 hit=0 move=0.545656 percent
+- nifty 2025-12-11 to 2025-12-12 driver=P:4295872420|NONE predicted=1 actual=1 hit=1 move=0.573005 percent
+- nifty 2025-12-17 to 2025-12-18 driver=P:4295872929|NONE predicted=0 actual=-1 hit=0 move=-0.011620 percent
+- nifty 2025-12-18 to 2025-12-19 driver=P:4295872979|NONE predicted=0 actual=1 hit=0 move=0.584338 percent
+- nifty 2025-12-23 to 2025-12-24 driver=P:4295873600|NONE predicted=0 actual=-1 hit=0 move=-0.133895 percent
+- nifty 2025-12-30 to 2025-12-31 driver=P:4295872979|NONE predicted=1 actual=1 hit=1 move=0.735383 percent
+- nifty 2026-01-06 to 2026-01-07 driver=P:4295872684|NONE predicted=-1 actual=-1 hit=1 move=-0.144965 percent
+- nifty 2026-01-07 to 2026-01-08 driver=P:4295872979|NONE predicted=1 actual=-1 hit=0 move=-1.009535 percent
+- nifty 2026-01-08 to 2026-01-09 driver=P:4295872420|NONE predicted=1 actual=-1 hit=0 move=-0.747966 percent
+- nifty 2026-01-13 to 2026-01-14 driver=P:4295872706|NONE predicted=1 actual=-1 hit=0 move=-0.259207 percent
+- nifty 2026-01-21 to 2026-01-22 driver=P:4295872683|NONE predicted=1 actual=1 hit=1 move=0.526284 percent
+- banknifty 2026-01-21 to 2026-01-22 driver=P:4298491642|NONE predicted=1 actual=1 hit=1 move=0.679929 percent
+- nifty 2026-01-22 to 2026-01-23 driver=P:5000846144|NONE predicted=1 actual=-1 hit=0 move=-0.953938 percent
+- nifty 2026-01-27 to 2026-01-28 driver=P:4295872684|NONE predicted=0 actual=1 hit=0 move=0.664736 percent
+- nifty 2026-01-28 to 2026-01-29 driver=P:4295872979|NONE predicted=1 actual=1 hit=1 move=0.300480 percent
+- nifty 2026-01-29 to 2026-01-30 driver=P:4295872671|NONE predicted=-1 actual=-1 hit=1 move=-0.386523 percent
+- nifty 2026-02-02 to 2026-02-03 driver=P:4295873151|NONE predicted=0 actual=1 hit=0 move=2.547592 percent
+- nifty 2026-02-03 to 2026-02-04 driver=P:4295873232|NONE predicted=1 actual=1 hit=1 move=0.188320 percent
+- banknifty 2026-02-03 to 2026-02-04 driver=P:4295873232|NONE predicted=1 actual=1 hit=1 move=0.327858 percent
+- finnifty 2026-02-03 to 2026-02-04 driver=P:4295873232|NONE predicted=1 actual=1 hit=1 move=0.464334 percent
+- nifty 2026-02-04 to 2026-02-05 driver=P:4295872608|NONE predicted=1 actual=-1 hit=0 move=-0.516760 percent
+- finnifty 2026-02-04 to 2026-02-05 driver=P:4295872608|NONE predicted=1 actual=-1 hit=0 move=-0.407157 percent
+- nifty 2026-02-05 to 2026-02-06 driver=P:4298361764|NONE predicted=-1 actual=1 hit=0 move=0.198496 percent
+- nifty 2026-02-10 to 2026-02-11 driver=P:4295872682|NONE predicted=0 actual=1 hit=0 move=0.072103 percent
+- nifty 2026-02-11 to 2026-02-12 driver=P:4295873286|NONE predicted=1 actual=-1 hit=0 move=-0.565041 percent
+- nifty 2026-02-12 to 2026-02-13 driver=P:4295872425|NONE predicted=1 actual=-1 hit=0 move=-1.302350 percent
+- nifty 2026-02-17 to 2026-02-18 driver=P:4295872979|NONE predicted=0 actual=1 hit=0 move=0.365203 percent
+- nifty 2026-02-18 to 2026-02-19 driver=P:4295872412|NONE predicted=0 actual=-1 hit=0 move=-1.413668 percent
+- nifty 2026-02-19 to 2026-02-20 driver=P:4295872929|NONE predicted=1 actual=1 hit=1 move=0.459254 percent
+- nifty 2026-02-24 to 2026-02-25 driver=P:4295873022|NONE predicted=1 actual=1 hit=1 move=0.227535 percent
+- nifty 2026-02-25 to 2026-02-26 driver=P:4295872682|NONE predicted=0 actual=1 hit=0 move=0.055136 percent
+- banknifty 2026-02-26 to 2026-02-27 driver=P:4295873396|NONE predicted=-1 actual=-1 hit=1 move=-1.076524 percent
+- nifty 2026-03-04 to 2026-03-05 driver=P:4295872979|NONE predicted=-1 actual=1 hit=0 move=1.165826 percent
+- nifty 2026-03-05 to 2026-03-06 driver=P:4295872671|NONE predicted=1 actual=-1 hit=0 move=-1.273727 percent
+- nifty 2026-03-10 to 2026-03-11 driver=P:4295872671|NONE predicted=0 actual=-1 hit=0 move=-1.627057 percent
+- finnifty 2026-03-10 to 2026-03-11 driver=P:4295873624|NONE predicted=0 actual=-1 hit=0 move=-2.315415 percent
+- nifty 2026-03-11 to 2026-03-12 driver=P:4298361764|NONE predicted=-1 actual=-1 hit=1 move=-0.954043 percent
+- nifty 2026-03-12 to 2026-03-13 driver=P:4295873809|NONE predicted=-1 actual=-1 hit=1 move=-2.064584 percent
+- banknifty 2026-03-12 to 2026-03-13 driver=P:4295873809|NONE predicted=-1 actual=-1 hit=1 move=-2.437526 percent
+- finnifty 2026-03-12 to 2026-03-13 driver=P:4295873809|NONE predicted=-1 actual=-1 hit=1 move=-2.043977 percent
+- nifty 2026-03-17 to 2026-03-18 driver=P:4295872979|NONE predicted=0 actual=1 hit=0 move=0.833929 percent
+- banknifty 2026-03-17 to 2026-03-18 driver=P:4295872395|NONE predicted=0 actual=1 hit=0 move=0.820122 percent
+- finnifty 2026-03-17 to 2026-03-18 driver=P:4295872395|NONE predicted=0 actual=1 hit=0 move=0.787960 percent
+- nifty 2026-03-18 to 2026-03-19 driver=P:4298361764|NONE predicted=0 actual=-1 hit=0 move=-3.262076 percent
+- nifty 2026-03-19 to 2026-03-20 driver=P:4295873232|NONE predicted=-1 actual=1 hit=0 move=0.488433 percent
+- banknifty 2026-03-19 to 2026-03-20 driver=P:4295873232|NONE predicted=-1 actual=-1 hit=1 move=-0.044807 percent
+- finnifty 2026-03-19 to 2026-03-20 driver=P:4295873232|NONE predicted=-1 actual=-1 hit=1 move=-0.683919 percent
+- nifty 2026-03-24 to 2026-03-25 driver=P:4295873232|NONE predicted=-1 actual=1 hit=0 move=1.719811 percent
+- banknifty 2026-03-24 to 2026-03-25 driver=P:4295873232|NONE predicted=-1 actual=1 hit=0 move=2.095687 percent
+- finnifty 2026-03-24 to 2026-03-25 driver=P:4295873232|NONE predicted=-1 actual=1 hit=0 move=2.345173 percent
+- nifty 2026-04-01 to 2026-04-02 driver=P:4295873594|NONE predicted=-1 actual=1 hit=0 move=0.148593 percent
+- nifty 2026-04-07 to 2026-04-08 driver=P:4295872979|NONE predicted=0 actual=1 hit=0 move=3.778383 percent
+- nifty 2026-04-08 to 2026-04-09 driver=P:4295872979|NONE predicted=-1 actual=-1 hit=1 move=-0.926144 percent
+- nifty 2026-04-09 to 2026-04-10 driver=P:4295872979|NONE predicted=0 actual=1 hit=0 move=1.158775 percent
+- nifty 2026-04-16 to 2026-04-17 driver=P:4295872682|NONE predicted=0 actual=1 hit=0 move=0.648021 percent
+- nifty 2026-04-22 to 2026-04-23 driver=P:4295873600|NONE predicted=1 actual=-1 hit=0 move=-0.841124 percent
+- nifty 2026-04-23 to 2026-04-24 driver=P:4295873248|NONE predicted=1 actual=-1 hit=0 move=-1.138044 percent
+- nifty 2026-04-27 to 2026-04-28 driver=P:4295873594|NONE predicted=0 actual=-1 hit=0 move=-0.402612 percent
+- nifty 2026-04-28 to 2026-04-29 driver=P:4295873594|NONE predicted=0 actual=1 hit=0 move=0.758261 percent
+- banknifty 2026-04-28 to 2026-04-29 driver=P:4298491642|NONE predicted=1 actual=1 hit=1 move=0.005866 percent
+- nifty 2026-04-29 to 2026-04-30 driver=P:4295872868|NONE predicted=1 actual=-1 hit=0 move=-0.744903 percent
+- nifty 2026-05-05 to 2026-05-06 driver=P:4295872683|NONE predicted=1 actual=1 hit=1 move=1.240596 percent
+- nifty 2026-05-06 to 2026-05-07 driver=P:4295872412|NONE predicted=1 actual=-1 hit=0 move=-0.017673 percent
+- nifty 2026-05-07 to 2026-05-08 driver=P:5000065770|NONE predicted=1 actual=-1 hit=0 move=-0.618663 percent
+- nifty 2026-05-12 to 2026-05-13 driver=P:4295873022|NONE predicted=1 actual=1 hit=1 move=0.141363 percent
+- nifty 2026-05-13 to 2026-05-14 driver=P:4295873383|NONE predicted=1 actual=1 hit=1 move=1.183124 percent
+- nifty 2026-05-14 to 2026-05-15 driver=P:4295873022|NONE predicted=1 actual=-1 hit=0 move=-0.194600 percent
+- nifty 2026-05-18 to 2026-05-19 driver=P:4295872696|NONE predicted=0 actual=-1 hit=0 move=-0.135095 percent
+- nifty 2026-05-19 to 2026-05-20 driver=P:4295872565|NONE predicted=0 actual=1 hit=0 move=0.173596 percent
+- nifty 2026-05-20 to 2026-05-21 driver=P:4295872420|NONE predicted=1 actual=-1 hit=0 move=-0.018175 percent
+- nifty 2026-05-21 to 2026-05-22 driver=P:4295872979|NONE predicted=1 actual=1 hit=1 move=0.273096 percent
+- nifty 2026-06-02 to 2026-06-03 driver=P:4295872979|NONE predicted=1 actual=-1 hit=0 move=-0.331934 percent
+- nifty 2026-06-03 to 2026-06-04 driver=P:4295872979|NONE predicted=0 actual=1 hit=0 move=0.046784 percent
+- nifty 2026-06-08 to 2026-06-09 driver=P:4295872671|NONE predicted=-1 actual=1 hit=0 move=0.515072 percent
+- nifty 2026-06-09 to 2026-06-10 driver=P:5000846144|NONE predicted=0 actual=-1 hit=0 move=-0.116814 percent
+- nifty 2026-06-10 to 2026-06-11 driver=P:4295872979|NONE predicted=0 actual=-1 hit=0 move=-0.229809 percent
+- nifty 2026-06-11 to 2026-06-12 driver=P:4295873594|NONE predicted=1 actual=1 hit=1 move=1.991659 percent
+- nifty 2026-06-16 to 2026-06-17 driver=P:4295872706|NONE predicted=-1 actual=1 hit=0 move=0.402474 percent
+- nifty 2026-06-17 to 2026-06-18 driver=P:4295872979|NONE predicted=0 actual=1 hit=0 move=0.341697 percent
+- nifty 2026-06-18 to 2026-06-19 driver=P:4295872565|NONE predicted=1 actual=-1 hit=0 move=-0.640930 percent
+- nifty 2026-06-24 to 2026-06-25 driver=P:5000846144|NONE predicted=1 actual=1 hit=1 move=0.142996 percent
+- nifty 2026-06-30 to 2026-07-01 driver=P:4295873232|NONE predicted=1 actual=1 hit=1 move=0.587034 percent
+- banknifty 2026-06-30 to 2026-07-01 driver=P:4295873232|NONE predicted=1 actual=1 hit=1 move=0.851799 percent
+- finnifty 2026-06-30 to 2026-07-01 driver=P:4295873232|NONE predicted=1 actual=1 hit=1 move=0.915851 percent
+- nifty 2026-07-01 to 2026-07-02 driver=P:4295872395|NONE predicted=0 actual=1 hit=0 move=0.707536 percent
+- banknifty 2026-07-01 to 2026-07-02 driver=P:4295872395|NONE predicted=0 actual=-1 hit=0 move=-0.002412 percent
+- finnifty 2026-07-01 to 2026-07-02 driver=P:4295872395|NONE predicted=0 actual=1 hit=0 move=0.241252 percent
+- nifty 2026-07-07 to 2026-07-08 driver=P:4295873286|NONE predicted=1 actual=-1 hit=0 move=-2.117531 percent
+- nifty 2026-07-09 to 2026-07-10 driver=P:4295873809|NONE predicted=1 actual=1 hit=1 move=1.018662 percent
+- banknifty 2026-07-09 to 2026-07-10 driver=P:4295873809|NONE predicted=1 actual=1 hit=1 move=1.385880 percent
+- finnifty 2026-07-09 to 2026-07-10 driver=P:4295873809|NONE predicted=1 actual=1 hit=1 move=1.316343 percent
+- nifty 2026-07-14 to 2026-07-15 driver=P:4295873600|NONE predicted=1 actual=1 hit=1 move=0.109970 percent
+- banknifty 2026-07-14 to 2026-07-15 driver=P:4295873809|NONE predicted=0 actual=1 hit=0 move=0.514337 percent
+- finnifty 2026-07-14 to 2026-07-15 driver=P:4295873809|NONE predicted=0 actual=1 hit=0 move=0.590315 percent
+- nifty 2026-07-15 to 2026-07-16 driver=P:4295872682|NONE predicted=-1 actual=-1 hit=1 move=-0.023880 percent
+- nifty 2026-07-16 to 2026-07-17 driver=P:4295873594|NONE predicted=1 actual=1 hit=1 move=1.086498 percent
+- finnifty 2026-07-16 to 2026-07-17 driver=P:4295994245|NONE predicted=1 actual=1 hit=1 move=1.305320 percent
+- nifty 2026-07-22 to 2026-07-23 driver=P:4295873809|NONE predicted=1 actual=-1 hit=0 move=-0.527791 percent
+- banknifty 2026-07-22 to 2026-07-23 driver=P:4295873809|NONE predicted=1 actual=-1 hit=0 move=-0.936163 percent
+- finnifty 2026-07-22 to 2026-07-23 driver=P:4295873809|NONE predicted=1 actual=-1 hit=0 move=-0.751465 percent
+- nifty 2026-07-23 to 2026-07-24 driver=P:4295872868|NONE predicted=1 actual=-1 hit=0 move=-0.427950 percent
+- banknifty 2026-07-23 to 2026-07-24 driver=P:4295873529|NONE predicted=1 actual=1 hit=1 move=0.179354 percent
+- nifty 2026-07-28 to 2026-07-29 driver=P:4295873232|NONE predicted=-1 actual=1 hit=0 move=1.104216 percent
+- banknifty 2026-07-28 to 2026-07-29 driver=P:4295873232|NONE predicted=-1 actual=1 hit=0 move=0.793402 percent
+- finnifty 2026-07-28 to 2026-07-29 driver=P:4295873232|NONE predicted=-1 actual=1 hit=0 move=1.010214 percent
+- nifty 2026-07-29 to 2026-07-30 driver=P:4295872412|NONE predicted=1 actual=1 hit=1 move=0.276080 percent
+- nifty 2026-07-30 to 2026-07-31 driver=P:4295874202|NONE predicted=1 actual=1 hit=1 move=0.273264 percent
+- nifty 2026-08-11 to 2026-08-12 driver=P:4295872683|NONE predicted=1 actual=-1 hit=0 move=-0.146087 percent
+- nifty 2026-08-12 to 2026-08-13 driver=P:4295872683|NONE predicted=1 actual=-1 hit=0 move=-0.164102 percent
+- nifty 2026-08-13 to 2026-08-14 driver=P:4295872706|NONE predicted=-1 actual=-1 hit=1 move=-0.122357 percent
+- banknifty 2026-08-13 to 2026-08-14 driver=P:4295873396|NONE predicted=0 actual=-1 hit=0 move=-0.250107 percent
+- finnifty 2026-08-13 to 2026-08-14 driver=P:4295873624|NONE predicted=0 actual=-1 hit=0 move=-0.434139 percent
+- nifty 2026-08-18 to 2026-08-19 driver=P:4295872979|NONE predicted=0 actual=-1 hit=0 move=-0.317120 percent
+- finnifty 2026-08-18 to 2026-08-19 driver=P:5000065333|NONE predicted=0 actual=-1 hit=0 move=-0.363873 percent
+- nifty 2026-08-19 to 2026-08-20 driver=P:4295872801|NONE predicted=0 actual=1 hit=0 move=0.637711 percent
+- nifty 2026-08-24 to 2026-08-25 driver=P:4295872696|NONE predicted=0 actual=1 hit=0 move=0.476897 percent
+- nifty 2026-08-25 to 2026-08-26 driver=P:4295872706|NONE predicted=1 actual=-1 hit=0 move=-0.521070 percent
+- nifty 2026-08-27 to 2026-08-28 driver=P:4295873612|NONE predicted=0 actual=1 hit=0 move=0.352001 percent
+- banknifty 2026-08-27 to 2026-08-28 driver=P:4295873612|NONE predicted=0 actual=-1 hit=0 move=-0.023735 percent
+- finnifty 2026-08-27 to 2026-08-28 driver=P:4295873612|NONE predicted=0 actual=1 hit=0 move=0.022260 percent
+- nifty 2026-09-01 to 2026-09-02 driver=P:4295872395|NONE predicted=0 actual=-1 hit=0 move=-0.587592 percent
+- banknifty 2026-09-01 to 2026-09-02 driver=P:4295872395|NONE predicted=0 actual=-1 hit=0 move=-0.413868 percent
+- finnifty 2026-09-01 to 2026-09-02 driver=P:4295872395|NONE predicted=0 actual=-1 hit=0 move=-0.733928 percent

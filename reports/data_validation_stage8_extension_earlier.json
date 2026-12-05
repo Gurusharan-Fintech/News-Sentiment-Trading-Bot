@@ -1,0 +1,281 @@
+{
+  "deviations": [
+    "LSEG archive uses newToOld with backward cursor paging; oldToNew is rejected for archive headlines.",
+    "Metadata is derived from verified constituent PermID query membership over the same UTC window, not from one Definition call per story. One Definition call per story exceeded the documented 10,000-call daily budget and timed out in practice.",
+    "Only P: codes are guaranteed by PermID query membership. Genuine cached subject codes from the original database are merged where available; no other code is invented.",
+    "Fetch reliability deviation: each PermID query requests 250 headlines instead of the archive manifest count of 2500, and a vendor retry reopens and rechecks the LSEG session. This changes fetch reliability only, not Stage 7 or Stage 8 decision logic.",
+    "The fetched news CSV is gitignored; the tracked manifest carries the query, bounds, counts, canonical_csv_sha256 and raw_file_sha256."
+  ],
+  "gate": {
+    "decision": "Proceed to a separate labelled Stage 8 stage-one rerun.",
+    "lseg": "pass",
+    "nse_bhavcopy": "pass",
+    "stored_news": "pass with labelled PermID query metadata derivation"
+  },
+  "label": "live_lseg_archive_2025_09_01_to_2026_09_01",
+  "look_ahead": {
+    "added_after_publication": [
+      "subject_codes",
+      "PermIDs",
+      "matched constituents and weights",
+      "route reason and driver_key",
+      "event_code"
+    ],
+    "by_index": {
+      "banknifty": {
+        "metadata_lag_max_s": 39786295.768,
+        "metadata_lag_min_s": 8310141.14,
+        "routed_stories": 2468,
+        "routing_lag_max_s": 39788038.54,
+        "routing_lag_min_s": 8312092.671
+      },
+      "finnifty": {
+        "metadata_lag_max_s": 39800092.724,
+        "metadata_lag_min_s": 8290179.438,
+        "routed_stories": 2971,
+        "routing_lag_max_s": 39801810.621,
+        "routing_lag_min_s": 8291898.761
+      },
+      "nifty": {
+        "metadata_lag_max_s": 39801133.738,
+        "metadata_lag_min_s": 8281510.05,
+        "routed_stories": 16142,
+        "routing_lag_max_s": 39803072.167,
+        "routing_lag_min_s": 8283511.762
+      },
+      "sensex": {
+        "metadata_lag_max_s": 39801133.738,
+        "metadata_lag_min_s": 8282867.291,
+        "routed_stories": 11132,
+        "routing_lag_max_s": 39803072.168,
+        "routing_lag_min_s": 8284918.122
+      }
+    },
+    "detail_path": "data\\stage8_extension_earlier\\lookahead_lag.json",
+    "known_at_signal_time": [
+      "story_id",
+      "headline",
+      "published_at_utc",
+      "source_code"
+    ],
+    "metadata_resolution_method": "LSEG constituent PermID query membership, with genuine cached subject codes merged",
+    "query_evidence_path": "data\\stage8_extension_earlier\\permid_query_evidence.json"
+  },
+  "report_type": "stage8_extension_data_validation_only",
+  "scope": "Separate Stage 8 stage-one rerun on a live LSEG Reuters archive fetch. No new result is claimed in this file.",
+  "sources": {
+    "lseg_daily_prices": {
+      "cache_path": "data/backtest/lseg_index_prices.csv",
+      "cached_rows": 938,
+      "duplicate_rows": 0,
+      "extra_lseg_dates_not_in_bhavcopy": [
+        "2026-02-01",
+        "2026-11-08"
+      ],
+      "notebook_rdp_call": "Not used. Installed API is ld.get_history; from lseg.data import rdp is not the working call here.",
+      "observed_bounds_utc": [
+        "2025-09-01",
+        "2026-12-04"
+      ],
+      "open_session_state": "OpenState.Opened",
+      "raw_shape": [
+        313,
+        3
+      ],
+      "requested_window_utc": [
+        "2025-09-01",
+        "2026-12-04"
+      ],
+      "ric_coverage": {
+        ".NIFTYFIN": {
+          "duplicate_dates": 0,
+          "first": "2025-09-01",
+          "last": "2026-12-04",
+          "missing_vs_bhavcopy_dates": [],
+          "rows": 313
+        },
+        ".NSEBANK": {
+          "duplicate_dates": 0,
+          "first": "2025-09-01",
+          "last": "2026-12-04",
+          "missing_vs_bhavcopy_dates": [],
+          "rows": 313
+        },
+        ".NSEI": {
+          "duplicate_dates": 0,
+          "first": "2025-09-02",
+          "last": "2026-12-04",
+          "missing_vs_bhavcopy_dates": [
+            "2025-09-01"
+          ],
+          "rows": 312
+        }
+      },
+      "source": "LSEG Desktop Session, lseg-data 2.1.1",
+      "working_call": "ld.get_history(universe=['.NSEI','.NSEBANK','.NIFTYFIN'], fields=['TRDPRC_1'], interval='daily', start='2025-09-01', end='2026-12-04')"
+    },
+    "nse_bhavcopy": {
+      "byte_sizes_match_manifest": true,
+      "contract_continuity": {
+        "banknifty": {
+          "dates_with_option_rows": 311,
+          "dates_without_option_rows": 0
+        },
+        "finnifty": {
+          "dates_with_option_rows": 311,
+          "dates_without_option_rows": 0
+        },
+        "nifty": {
+          "dates_with_option_rows": 311,
+          "dates_without_option_rows": 0
+        }
+      },
+      "csv_member_matches_manifest": true,
+      "date_coverage": [
+        "2025-09-01",
+        "2026-12-04"
+      ],
+      "directory": "data/bhavcopy",
+      "duplicate_full_csv_rows": 598785,
+      "files_validated": 311,
+      "lot_size_reference": {
+        "filter": "TckrSymb in NIFTY,BANKNIFTY,FINNIFTY and OptnTp in CE,PE",
+        "source_column": "NewBrdLotQty"
+      },
+      "manifest": "data/bhavcopy/manifest.csv",
+      "manifest_rows": 311,
+      "manifest_summary": "data/bhavcopy/manifest_summary.json",
+      "missing_files": [],
+      "no_file_dates": [
+        "2025-10-02",
+        "2025-10-22",
+        "2025-11-05",
+        "2025-12-25"
+      ],
+      "observed_lot_changes": [
+        {
+          "end": "2025-10-28",
+          "index": "NIFTY",
+          "lots": [
+            "75"
+          ],
+          "start": "2025-09-01"
+        },
+        {
+          "end": "2025-12-30",
+          "index": "NIFTY",
+          "lots": [
+            "65",
+            "75"
+          ],
+          "start": "2025-10-29"
+        },
+        {
+          "end": "2026-12-04",
+          "index": "NIFTY",
+          "lots": [
+            "65"
+          ],
+          "start": "2025-12-31"
+        },
+        {
+          "end": "2025-10-28",
+          "index": "BANKNIFTY",
+          "lots": [
+            "35"
+          ],
+          "start": "2025-09-01"
+        },
+        {
+          "end": "2025-12-30",
+          "index": "BANKNIFTY",
+          "lots": [
+            "30",
+            "35"
+          ],
+          "start": "2025-10-29"
+        },
+        {
+          "end": "2026-12-04",
+          "index": "BANKNIFTY",
+          "lots": [
+            "30"
+          ],
+          "start": "2025-12-31"
+        },
+        {
+          "end": "2025-10-28",
+          "index": "FINNIFTY",
+          "lots": [
+            "65"
+          ],
+          "start": "2025-09-01"
+        },
+        {
+          "end": "2025-12-30",
+          "index": "FINNIFTY",
+          "lots": [
+            "60",
+            "65"
+          ],
+          "start": "2025-10-29"
+        },
+        {
+          "end": "2026-12-04",
+          "index": "FINNIFTY",
+          "lots": [
+            "60"
+          ],
+          "start": "2025-12-31"
+        }
+      ],
+      "required_columns_present": true,
+      "row_counts_match_manifest": true,
+      "sha256_matches_manifest": true,
+      "source_url": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_YYYYMMDD_F_0000.csv.zip",
+      "trad_dt_matches_source_date": true,
+      "validation_errors": 0
+    },
+    "stored_news": {
+      "dedupe_suppressions": 557,
+      "dedupe_survivors": 17370,
+      "distinct_routed_story_ids": 17370,
+      "duplicate_story_ids": 0,
+      "end_utc": "2026-09-01T00:00:00+00:00",
+      "export_manifest": "data\\news\\lseg_reuters_archive_2025_09_2026_08_manifest.json",
+      "fetched_at_utc": "2026-12-05T18:21:34.072686+00:00",
+      "index_constituent_sources": {
+        "banknifty": "discovery",
+        "finnifty": "discovery",
+        "nifty": "discovery",
+        "sensex": "bse_factsheet"
+      },
+      "index_routing_by_index": {
+        "banknifty": 2468,
+        "finnifty": 2971,
+        "nifty": 16142,
+        "sensex": 11132
+      },
+      "index_routing_rows": 32713,
+      "metadata_cache_hits": 0,
+      "metadata_definition_calls": 0,
+      "named_source": "LSEG Desktop news headlines, source:RTRS",
+      "news_items_rows": 132691,
+      "order_by": "newToOld",
+      "page_count": 625,
+      "path": "data\\stage8_extension_earlier\\sentiment.db",
+      "permid_prefilter_story_ids": 17927,
+      "permid_query_calls": 67,
+      "permid_request_count": 250,
+      "query": "(G:5B) AND source:RTRS",
+      "raw_row_count": 155773,
+      "rows_after_story_id_dedupe": 132691,
+      "rows_after_timestamp_dedupe": 155708,
+      "session_boundary": "overnight_window(trade_date, config.market): previous session close to 09:00 IST, computed from config",
+      "session_state": "DesktopSession\n\t\tname = workspace\n\t\tconnection = DesktopConnection\n\t\tstream_auto_reconnection = True\n\t\thandshake_url = http://localhost:9000/api/handshake\n\t\tstate = OpenState.Opened\n\t\tsession_id = 0\n\t\tlogger_name = sessions.desktop.workspace.0",
+      "start_utc": "2025-09-01T00:00:00+00:00",
+      "story_meta_rows": 17927
+    }
+  },
+  "status": "passed"
+}

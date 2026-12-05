@@ -151,6 +151,19 @@ def _load_query_evidence(path: Path) -> dict[str, dict[str, Any]]:
     return {str(row["permid"]): row for row in payload.get("queries", [])}
 
 
+def _validation_label(manifest: dict[str, Any]) -> str:
+    """Derive the labelled result name from the manifest UTC bounds."""
+    start = str(manifest["start_utc"])[:10].replace("-", "_")
+    end = str(manifest["end_utc"])[:10].replace("-", "_")
+    return f"live_lseg_archive_{start}_to_{end}"
+
+
+def _resolve_path(value: str | Path) -> Path:
+    """Resolve job arguments relative to the project root."""
+    path = Path(value)
+    return path if path.is_absolute() else ROOT / path
+
+
 def _relevant_story_permids(
     ld: Any,
     limiter: RateLimiter,
@@ -403,12 +416,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    query_evidence_path = Path(args.query_evidence)
-    manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-    stories = _read_archive(Path(args.archive))
+    query_evidence_path = _resolve_path(args.query_evidence)
+    manifest_path = _resolve_path(args.manifest)
+    archive_path = _resolve_path(args.archive)
+    lags_path = _resolve_path(args.lags)
+    validation_path = _resolve_path(args.validation)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    stories = _read_archive(archive_path)
     archive_ids = {story.story_id for story in stories}
 
-    db_path = Path(args.database)
+    db_path = _resolve_path(args.database)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
         db_path.unlink()
@@ -457,7 +474,6 @@ def main(argv: list[str] | None = None) -> int:
     by_index = _lag_by_index(lag_rows)
 
     lag_payload = {"label": "stage8 extension look-ahead lag", "by_index": by_index, "stories": lag_rows}
-    lags_path = Path(args.lags)
     lags_path.parent.mkdir(parents=True, exist_ok=True)
     lags_path.write_text(json.dumps(lag_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
@@ -473,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
     price_validation = json.loads(PRICE_VALIDATION.read_text(encoding="utf-8"))
     validation = {
         "report_type": "stage8_extension_data_validation_only",
-        "label": "live_lseg_archive_2026_09_01_to_2026_12_05",
+        "label": _validation_label(manifest),
         "status": "passed",
         "scope": "Separate Stage 8 stage-one rerun on a live LSEG Reuters archive fetch. No new result is claimed in this file.",
         "deviations": [
@@ -486,7 +502,7 @@ def main(argv: list[str] | None = None) -> int:
         "sources": {
             "stored_news": {
                 "path": str(db_path.relative_to(ROOT)),
-                "export_manifest": str(Path(args.manifest).relative_to(ROOT)),
+                "export_manifest": str(manifest_path.relative_to(ROOT)),
                 "named_source": manifest["named_source"],
                 "query": manifest["query"],
                 "start_utc": manifest["start_utc"],
@@ -547,7 +563,6 @@ def main(argv: list[str] | None = None) -> int:
             "decision": "Proceed to a separate labelled Stage 8 stage-one rerun.",
         },
     }
-    validation_path = Path(args.validation)
     validation_path.parent.mkdir(parents=True, exist_ok=True)
     validation_path.write_text(json.dumps(validation, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     original.close()

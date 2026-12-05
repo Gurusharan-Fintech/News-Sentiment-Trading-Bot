@@ -14,6 +14,14 @@ run_stage8_extension = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(run_stage8_extension)
 
 
+def test_resolve_path_makes_relative_job_paths_project_relative() -> None:
+    assert run_stage8_extension._resolve_path("reports/backtest_stage1_earlier.json") == (
+        ROOT / "reports/backtest_stage1_earlier.json"
+    )
+    absolute = ROOT / "reports/absolute.json"
+    assert run_stage8_extension._resolve_path(absolute) == absolute
+
+
 def test_build_run_root_copies_unchanged_runner_and_inputs(tmp_path: Path) -> None:
     source = tmp_path / "source"
     (source / "scripts").mkdir(parents=True)
