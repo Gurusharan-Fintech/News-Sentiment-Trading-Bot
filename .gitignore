@@ -57,3 +57,4 @@ reports/*
 !reports/data_validation_stage8_extension_earlier.json
 !reports/backtest_stage1_earlier.json
 !reports/backtest_stage1_earlier.md
+!reports/gate_conclusion_correction.md

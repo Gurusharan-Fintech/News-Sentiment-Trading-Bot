@@ -22,6 +22,7 @@ from app.backtest import (
     INDEX_RICS,
     build_report,
     canonical,
+    gate_conclusion,
     load_manifest,
     load_prices,
     localise_utc,
@@ -125,6 +126,22 @@ def test_result_baseline_and_costs() -> None:
     assert DAILY_COST_PROXY["label"] == "daily proxy, not an intraday fill"
     assert DAILY_COST_PROXY["slippage_per_side_pct"]["nifty"] == 0.3
     assert wilson_interval(1, 2) == [0.094531, 0.905469]
+
+
+def test_gate_conclusion_states_only_true_reasons() -> None:
+    both = gate_conclusion(True, -1.0)
+    assert "Wilson interval includes the majority-class baseline" in both
+    assert "net edge is negative" in both
+
+    net_only = gate_conclusion(False, -1.0)
+    assert "net edge is negative" in net_only
+    assert "Wilson interval" not in net_only
+
+    baseline_only = gate_conclusion(True, 0.5)
+    assert "Wilson interval includes the majority-class baseline" in baseline_only
+    assert "net edge" not in baseline_only
+
+    assert gate_conclusion(False, 0.5) == "Result survives the stated gate."
 
 
 def test_deterministic_build_and_replay(stage8_db: Path) -> None:

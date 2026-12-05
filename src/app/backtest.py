@@ -110,6 +110,18 @@ def wilson_interval(hits: int, total: int, z: float = 1.959963984540054) -> list
     return [round(max(0.0, centre - margin), 6), round(min(1.0, centre + margin), 6)]
 
 
+def gate_conclusion(includes_baseline: bool, net_edge: float) -> str:
+    """State only the gate reasons that are actually true for this report."""
+    reasons: list[str] = []
+    if includes_baseline:
+        reasons.append("The Wilson interval includes the majority-class baseline")
+    if net_edge < 0:
+        reasons.append("net edge is negative")
+    if not reasons:
+        return "Result survives the stated gate."
+    return f"STOP. {' and '.join(reasons)}. No intraday data purchase and no Stage 9 work."
+
+
 def load_prices(path: Path) -> dict[tuple[str, str], float]:
     """Load cached LSEG closes as (date, RIC) to close."""
     prices: dict[tuple[str, str], float] = {}
@@ -457,12 +469,7 @@ def build_report(
         "net_edge_pct": net_edge,
         "cost_share_of_gross_edge": cost_share,
         "cost_proxy": DAILY_COST_PROXY,
-        "gate_conclusion": (
-            "STOP. The Wilson interval includes the majority-class baseline and net edge is negative. "
-            "No intraday data purchase and no Stage 9 work."
-            if includes_baseline or net_edge < 0
-            else "Result survives the stated gate."
-        ),
+        "gate_conclusion": gate_conclusion(includes_baseline, net_edge),
         "data_validation": validation,
         "data_validation_sha256": sha256_text(validation_text),
         "prices_sha256": sha256_text(price_text),
@@ -531,6 +538,7 @@ __all__ = [
     "bhavcopy_lot_evidence",
     "build_report",
     "canonical",
+    "gate_conclusion",
     "load_manifest",
     "load_prices",
     "localise_utc",

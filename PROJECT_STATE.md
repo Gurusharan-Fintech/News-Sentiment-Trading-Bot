@@ -2,12 +2,13 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-06T00:29:24.139263+05:30 (2026-12-05T18:59:23.989613Z).
+Last updated: 2026-12-06T00:39:52.145991+05:30 (2026-12-05T19:09:52.145991Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Stage 8 additional evidence. A third labelled result was produced
-from an earlier LSEG archive through one session host. All three STOP results
-remain visible and unchanged.
+Updated by: Gate conclusion correction. The three STOP decisions are unchanged.
+The false claim that all three intervals contain the majority baseline was
+corrected in the code and recorded in a correction note. All three reports keep
+their original ids.
 
 ---
 
@@ -2810,10 +2811,28 @@ roots and host logs were not committed.
 
 ---
 
+## Gate conclusion correction
+
+The three STOP decisions were correct, but the fixed sentence in the old
+backtest code claimed both gate reasons were true in every report. That is not
+accurate. The original two-pair result has both reasons. The extension and
+earlier results have a negative net edge, but their Wilson intervals sit below
+the majority-class baseline rather than containing it.
+
+`src/app/backtest.py` now builds the conclusion from the conditions that are
+actually true. `tests/test_stage8.py` checks all four combinations. The three
+existing reports are unchanged, so their content-addressed report ids stay
+valid. The correction is recorded in `reports/gate_conclusion_correction.md`.
+
+This is a wording defect only. No result, sample, price, cost, hit rate,
+interval or report id changed.
+
 ## Exact next step
 
-All three Stage 8 results are STOP. Do not tune any result, buy intraday data,
-start Stage 9, activate trading or claim a live session. For any later vendor
-job, start one host, confirm `--health`, run the job, then `--shutdown`. Preserve
-all three report ids and label any new input separately. Stage 10 remains
-unstarted.
+All three Stage 8 results are STOP. The evidence gap is still open: there is no
+held-out result that beats the majority baseline with positive net edge using
+inputs known at the D session boundary. Do not tune any result, buy intraday
+data, start Stage 9, activate trading or claim a live session. For any later
+vendor job, start one host, confirm `--health`, run the job, then `--shutdown`.
+Preserve all three report ids and label any new input separately. Stage 10
+remains unstarted.
