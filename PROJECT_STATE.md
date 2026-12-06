@@ -281,7 +281,9 @@ failure. No rule, source, result or report changed. The test now asks git
 whether the repository is shallow and returns before the history check. It also
 returns if both paths resolve to the same commit. A fresh shallow clone then
 passed with `286 passed, 6 warnings in 24.64s`, and Ruff reported all checks
-passed. The evaluation report id is unchanged.
+passed. The evaluation report id is unchanged. CI is green on fix commit
+`8039e1efe69fc5e616e35343203552e5be078a2c`:
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47647605662
 
 ### Exact next step
 
