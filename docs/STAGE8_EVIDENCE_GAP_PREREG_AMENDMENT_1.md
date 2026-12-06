@@ -30,7 +30,9 @@ For each session day `D`:
    window.
 3. Normalise each headline and each constituent full name from
    `index_constituents` to uppercase, strip punctuation and collapse repeated
-   spaces.
+   spaces. Where one PermID has several recorded full names, use the most
+   frequent exact name, with lexicographic ascending tie-break. This selects a
+   recorded full name; it does not invent an alias.
 4. A PermID is a candidate only if the normalised constituent full name is a
    substring of the normalised headline.
 5. Query only candidate PermIDs for that boundary. Reuse all 2,229 existing
