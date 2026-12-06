@@ -3238,6 +3238,11 @@ git diff --exit-code 20e603f -- src/app/backtest.py scripts/backtest_runner.py
 code_diff_exit=0
 ```
 
+CI is green on commit `db9fe5707223a79dca18c4fac9a620d5a36dda0a`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47621721097
+The news CSV, query evidence, databases, runner roots, bhavcopy zips and host
+logs were not committed.
+
 ### Exact deviations and known limitations
 
 1. The candidate rule bounds vendor queries by full constituent-name matches.
