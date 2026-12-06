@@ -112,6 +112,11 @@ static_scan_forbidden_matches []
 protected_report_diff_exit 0
 ```
 
+CI is green on commit `ea133340c977fc0639fdda67c110d7332c31abf1`, run
+https://github.com/Gurusharan-Fintech/News-Sentiment-Trading-Bot/actions/runs/47625432626
+The V2 session files are gitignored. Historical reports and ids were not
+committed again.
+
 The self-test uses four fixed local fixtures. Three accepted Reuters stories
 route to the active indexes and clear the three-story threshold. One rejected
 input has a non-Reuters source. Main records reason codes for the rejection.
