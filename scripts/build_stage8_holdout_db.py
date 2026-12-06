@@ -1,18 +1,16 @@
-"""Build the pre-registered Stage 8 holdout database with signal-time metadata.
+"""Build the bounded Stage 8 holdout database with signal-time metadata.
 
-For each session day D in the pre-registered holdout window, this script computes
-the D boundary with ``app.clock.overnight_window``. For each verified constituent
-PermID it queries ``(P:permid) AND source:RTRS`` over the 24 hours ending at that
-boundary through the single LSEG session host. A story receives only a ``P:``
-code returned by a boundary query. ``resolved_at`` and routing ``created_at``
-are the boundary instant, never a later wall-clock time. No post-publication
-``Definition`` call is used and no event code is invented; Stage 7 derives
-``NONE`` from the absence of subject codes.
+This script follows pre-registration amendment 1. For each session day D it
+computes the boundary with ``app.clock.overnight_window`` and the 24-hour window
+ending there. A constituent PermID is a candidate only when the normalised
+constituent full name is a substring of a normalised headline in that window.
+Only candidate PermIDs are queried. Existing JSONL evidence is reused by
+``(session_date, permid)``; non-candidate rows remain in the file but are not
+used as metadata.
 
-Vendor queries are written to a JSONL evidence file after every call, so the job
-can resume. The documented 10,000-call daily limit is respected: the default
-cap is 8,500 queries per UTC day and the script waits for the next UTC day after
-the cap. The supplied price and bhavcopy files are never refetched.
+The run is bounded by ``--max-queries``, ``--max-runtime-minutes`` and the daily
+vendor cap. It stops cleanly with a resume instruction. It never sleeps until
+the next UTC day, never retries a missing host and never opens a session.
 """
 
 from __future__ import annotations
@@ -20,11 +18,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
-import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from datetime import time as dt_time
 from pathlib import Path
 from typing import Any
 
@@ -53,14 +50,19 @@ ORIGINAL_DB = ROOT / "data" / "db" / "sentiment.db"
 DATABASE = ROOT / "data" / "stage8_holdout" / "sentiment.db"
 LAGS_PATH = ROOT / "data" / "stage8_holdout" / "lookahead_lag.json"
 QUERY_EVIDENCE = ROOT / "data" / "stage8_holdout" / "permid_query_evidence.jsonl"
+CANDIDATE_RULE = ROOT / "data" / "stage8_holdout" / "candidate_rule.json"
 VALIDATION = ROOT / "reports" / "data_validation_stage8_holdout.json"
 LABEL = "live_lseg_holdout_2024_09_01_to_2025_09_01"
 START_DATE = date(2024, 9, 1)
 END_DATE = date(2025, 8, 31)
 DEFAULT_PERMID_COUNT = 250
 DAILY_QUERY_CAP = 8_500
-MAX_QUERY_RETRIES = 3
-RETRY_PAUSE_S = 1.0
+DEFAULT_MAX_QUERIES = 500
+DEFAULT_MAX_RUNTIME_MINUTES = 30
+
+
+class HostUnavailable(RuntimeError):
+    """The single host is absent. The builder never retries or restarts it."""
 
 
 @dataclass(frozen=True)
@@ -71,8 +73,33 @@ class PermidEvidence:
     boundary: datetime
 
 
+@dataclass(frozen=True)
+class DayPlan:
+    """The bounded candidate plan for one session day."""
+
+    day: date
+    window_start: datetime
+    boundary: datetime
+    window_story_ids: tuple[str, ...]
+    matches: dict[str, list[str]]
+    candidates: tuple[str, ...]
+    skipped: tuple[str, ...]
+
+
+@dataclass
+class CollectionResult:
+    """Evidence and counters from one bounded collection invocation."""
+
+    evidence: dict[str, dict[str, Any]]
+    records: list[dict[str, Any]]
+    rate_snapshot: dict[str, int]
+    day_records: list[dict[str, Any]]
+    new_queries: int = 0
+    reused_queries: int = 0
+    stop_reason: str | None = None
+
+
 def _resolve_path(value: str | Path) -> Path:
-    """Resolve job arguments relative to the project root."""
     path = Path(value)
     return path if path.is_absolute() else ROOT / path
 
@@ -81,20 +108,22 @@ def _evidence_key(session_date: str, permid: str) -> str:
     return f"{session_date}|{permid}"
 
 
+def _normalise_text(value: str) -> str:
+    """Uppercase, strip punctuation and collapse spaces."""
+    return " ".join(re.sub(r"[^\w\s]", " ", value.upper(), flags=re.UNICODE).split())
+
+
 def _price_dates(path: Path) -> set[str]:
-    """Return dates with a complete row for all three active RICs."""
     counts: dict[str, set[str]] = {}
     with path.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
             counts.setdefault(str(row["ric"]), set()).add(str(row["date"]))
     if not counts:
         raise ValueError(f"no price rows in {path}")
-    common = set.intersection(*counts.values())
-    return common
+    return set.intersection(*counts.values())
 
 
 def _session_days(price_path: Path, manifest_path: Path) -> list[date]:
-    """Session days whose D and D+1 prices and D+1 bhavcopy are supplied."""
     prices = _price_dates(price_path)
     with manifest_path.open(newline="", encoding="utf-8") as handle:
         bhavcopy = {str(row["source_date"]) for row in csv.DictReader(handle)}
@@ -128,14 +157,65 @@ def _read_archive(path: Path) -> list[Story]:
     return sorted(stories, key=lambda item: (item.published_at, item.story_id))
 
 
-def _constituent_permids() -> list[str]:
+def _constituent_names() -> list[tuple[str, str]]:
+    """One recorded full name per verified PermID, chosen deterministically."""
     original = Database(ORIGINAL_DB).connect()
     rows = original._rows(
-        "SELECT DISTINCT permid FROM index_constituents"
-        " WHERE permid IS NOT NULL AND length(permid) > 0 ORDER BY permid"
+        "SELECT permid, name, COUNT(*) AS n FROM index_constituents"
+        " WHERE permid IS NOT NULL AND length(permid) > 0 AND name IS NOT NULL"
+        " GROUP BY permid, name"
+        " ORDER BY permid, n DESC, name ASC"
     )
     original.close()
-    return [str(row["permid"]) for row in rows]
+    chosen: dict[str, str] = {}
+    for row in rows:
+        permid = str(row["permid"])
+        if permid not in chosen:
+            chosen[permid] = str(row["name"])
+    return sorted(chosen.items(), key=lambda item: item[0])
+
+
+def _candidate_matches(
+    stories: list[Story], names: list[tuple[str, str]]
+) -> dict[str, list[str]]:
+    """Match normalised constituent names inside normalised headlines."""
+    headlines = [(story.story_id, _normalise_text(story.headline)) for story in stories]
+    matches: dict[str, list[str]] = {}
+    for permid, name in names:
+        normalised_name = _normalise_text(name)
+        if not normalised_name:
+            continue
+        ids = sorted(story_id for story_id, headline in headlines if normalised_name in headline)
+        if ids:
+            matches[permid] = ids
+    return matches
+
+
+def _build_day_plans(
+    days: list[date], stories: list[Story], names: list[tuple[str, str]]
+) -> list[DayPlan]:
+    config = load_config("paper")
+    all_permids = tuple(sorted({permid for permid, _ in names}))
+    plans: list[DayPlan] = []
+    for day in days:
+        window_start, boundary = overnight_window(day, config.market)
+        window_stories = [
+            story for story in stories if window_start <= story.published_at < boundary
+        ]
+        matches = _candidate_matches(window_stories, names)
+        candidates = tuple(sorted(matches))
+        plans.append(
+            DayPlan(
+                day=day,
+                window_start=window_start,
+                boundary=boundary,
+                window_story_ids=tuple(story.story_id for story in window_stories),
+                matches=matches,
+                candidates=candidates,
+                skipped=tuple(permid for permid in all_permids if permid not in matches),
+            )
+        )
+    return plans
 
 
 def _load_query_evidence(path: Path) -> dict[str, dict[str, Any]]:
@@ -157,124 +237,156 @@ def _append_query_evidence(path: Path, row: dict[str, Any]) -> None:
         handle.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def _wait_until_next_utc_day() -> None:
-    now = datetime.now(UTC)
-    target = datetime.combine(now.date() + timedelta(days=1), dt_time.min, tzinfo=UTC)
-    print(f"daily_query_cap_reached_waiting_until {target.isoformat()}")
-    time.sleep((target - now).total_seconds() + 1.0)
-
-
-def _session_state(ld: Any) -> str:
-    return str(ld.session.get_default())
-
-
 def _session_is_open(state: str) -> bool:
     return "state = OpenState.Opened" in state
 
 
-def _recheck_session(ld: Any) -> str:
-    health = getattr(ld, "health", None)
-    state = str(health().get("state", "")) if callable(health) else _session_state(ld)
-    if not _session_is_open(state):
-        raise RuntimeError(f"LSEG session host is not open: {state}")
-    return state
-
-
 def _collect_queries(
     ld: Any,
-    days: list[date],
+    plans: list[DayPlan],
     archive_ids: set[str],
-    permid_count: int,
+    evidence: dict[str, dict[str, Any]],
     evidence_path: Path,
     *,
+    permid_count: int,
     daily_cap: int,
+    max_queries: int,
+    max_runtime_minutes: int,
     session_state: str,
-) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
-    """Collect missing day/PermID boundary queries, resuming from JSONL."""
-    config = load_config("paper")
+) -> CollectionResult:
+    """Collect missing candidate queries with a clean bounded stop."""
     limiter = RateLimiter()
-    evidence = _load_query_evidence(evidence_path)
-    permids = _constituent_permids()
+    started = datetime.now(UTC)
+    result = CollectionResult(
+        evidence=evidence,
+        records=sorted(evidence.values(), key=lambda row: (row["session_date"], row["permid"])),
+        rate_snapshot=limiter.snapshot(),
+        day_records=[],
+    )
 
-    for day in days:
-        _, boundary = overnight_window(day, config.market)
-        start = boundary - timedelta(hours=24)
-        for permid in permids:
-            key = _evidence_key(day.isoformat(), permid)
+    for plan in plans:
+        reused = [
+            permid
+            for permid in plan.candidates
+            if _evidence_key(plan.day.isoformat(), permid) in evidence
+        ]
+        queried: list[str] = []
+        stop_reason: str | None = None
+        for permid in plan.candidates:
+            key = _evidence_key(plan.day.isoformat(), permid)
             if key in evidence:
                 continue
-            if limiter.snapshot()["day"] >= daily_cap:
-                _wait_until_next_utc_day()
+            if result.new_queries >= max_queries:
+                stop_reason = "max_queries"
+                break
+            elapsed = (datetime.now(UTC) - started).total_seconds()
+            if elapsed >= max_runtime_minutes * 60:
+                stop_reason = "max_runtime"
+                break
+            if limiter.snapshot()["day"] >= daily_cap - 1:
+                stop_reason = "daily_cap_near"
+                break
             query = f"(P:{permid}) AND source:RTRS"
-            errors: list[str] = []
-            rows: list[dict[str, str]] | None = None
-            stats: dict[str, Any] | None = None
-            for attempt in range(1, MAX_QUERY_RETRIES + 1):
-                try:
-                    rows, stats = fetch_archive(
-                        ld,
-                        limiter,
-                        start,
-                        boundary,
-                        query=query,
-                        count=permid_count,
-                        max_pages=DEFAULT_MAX_PAGES,
-                    )
-                    break
-                except RateLimitExceeded as exc:
-                    errors.append(f"attempt {attempt}: {type(exc).__name__}: {exc}")
-                    if "daily limit" in str(exc):
-                        _wait_until_next_utc_day()
-                    else:
-                        time.sleep(60.0)
-                except Exception as exc:  # noqa: BLE001 - retry a transient vendor failure
-                    errors.append(f"attempt {attempt}: {type(exc).__name__}: {exc}")
-                    if attempt < MAX_QUERY_RETRIES:
-                        errors.append(f"attempt {attempt}: rechecked {_recheck_session(ld)}")
-                        time.sleep(RETRY_PAUSE_S)
-            if rows is None or stats is None:
-                raise RuntimeError(
-                    f"boundary query failed for {day} {permid} after "
-                    f"{MAX_QUERY_RETRIES} attempts: {errors}"
+            try:
+                rows, stats = fetch_archive(
+                    ld,
+                    limiter,
+                    plan.window_start,
+                    plan.boundary,
+                    query=query,
+                    count=permid_count,
+                    max_pages=DEFAULT_MAX_PAGES,
                 )
+            except LsegClientError as exc:
+                raise HostUnavailable(
+                    f"LSEG session host is unavailable; start one host outside the builder. {exc}"
+                ) from exc
+            except RateLimitExceeded:
+                stop_reason = "daily_cap_near"
+                result.rate_snapshot = limiter.snapshot()
+                break
+            except Exception as exc:
+                raise RuntimeError(
+                    f"candidate query failed for {plan.day} {permid}: {type(exc).__name__}: {exc}"
+                ) from exc
             if stats["capped"] or not stats["coverage_complete"]:
-                raise RuntimeError(f"boundary query did not cover 24h for {day} {permid}: {stats}")
+                raise RuntimeError(f"candidate query did not cover 24h for {plan.day} {permid}: {stats}")
             matched = sorted(
                 str(row["story_id"]) for row in rows if str(row["story_id"]) in archive_ids
             )
             lags = {
                 str(row["story_id"]): round(
-                    (boundary - datetime.fromisoformat(str(row["published_at_utc"]))).total_seconds(),
+                    (plan.boundary - datetime.fromisoformat(str(row["published_at_utc"]))).total_seconds(),
                     3,
                 )
                 for row in rows
                 if str(row["story_id"]) in matched
             }
             record = {
-                "session_date": day.isoformat(),
+                "session_date": plan.day.isoformat(),
                 "permid": permid,
                 "query": query,
-                "start_utc": start.isoformat(),
-                "boundary_utc": boundary.isoformat(),
-                "resolved_at_utc": boundary.isoformat(),
+                "start_utc": plan.window_start.isoformat(),
+                "boundary_utc": plan.boundary.isoformat(),
+                "resolved_at_utc": plan.boundary.isoformat(),
                 "session_state": session_state,
                 "matched_story_ids": matched,
                 "boundary_lag_s": lags,
-                "retry_errors": errors,
+                "candidate_rule": "normalised_constituent_name_in_normalised_headline",
+                "retry_errors": [],
                 **stats,
             }
             _append_query_evidence(evidence_path, record)
             evidence[key] = record
-    return evidence, limiter.snapshot()
+            result.records.append(record)
+            queried.append(permid)
+            result.new_queries += 1
+
+        result.day_records.append(
+            {
+                "session_date": plan.day.isoformat(),
+                "window_start_utc": plan.window_start.isoformat(),
+                "boundary_utc": plan.boundary.isoformat(),
+                "window_story_count": len(plan.window_story_ids),
+                "matched_story_ids": sorted(
+                    {story_id for ids in plan.matches.values() for story_id in ids}
+                ),
+                "candidate_permids": list(plan.candidates),
+                "queried_permids": queried,
+                "skipped_permids": list(plan.skipped),
+                "evidence_reuse_count": len(reused),
+            }
+        )
+        result.reused_queries += len(reused)
+        result.rate_snapshot = limiter.snapshot()
+        if stop_reason:
+            result.stop_reason = stop_reason
+            break
+    return result
+
+
+def _missing_candidates(plans: list[DayPlan], evidence: dict[str, dict[str, Any]]) -> list[str]:
+    return [
+        _evidence_key(plan.day.isoformat(), permid)
+        for plan in plans
+        for permid in plan.candidates
+        if _evidence_key(plan.day.isoformat(), permid) not in evidence
+    ]
 
 
 def _derive_evidence(
-    records: dict[str, dict[str, Any]], archive_ids: set[str]
+    records: dict[str, dict[str, Any]],
+    archive_ids: set[str],
+    allowed_keys: set[str],
 ) -> tuple[dict[str, PermidEvidence], list[dict[str, Any]]]:
-    """Convert boundary query records into story evidence and flat records."""
+    """Use only candidate boundary-query rows as story metadata."""
     matched: dict[str, set[str]] = {}
     boundaries: dict[str, datetime] = {}
-    for record in records.values():
+    used: list[dict[str, Any]] = []
+    for key, record in records.items():
+        if key not in allowed_keys:
+            continue
+        used.append(record)
         boundary = datetime.fromisoformat(str(record["resolved_at_utc"])).astimezone(UTC)
         for story_id in record.get("matched_story_ids", []):
             if story_id not in archive_ids:
@@ -285,7 +397,7 @@ def _derive_evidence(
         story_id: PermidEvidence(frozenset(permids), boundaries[story_id])
         for story_id, permids in matched.items()
     }
-    return evidence, sorted(records.values(), key=lambda row: (row["session_date"], row["permid"]))
+    return evidence, sorted(used, key=lambda row: (row["session_date"], row["permid"]))
 
 
 def _copy_constituents(source: Database, target: Database) -> dict[str, str]:
@@ -307,7 +419,6 @@ def _build_database(
     evidence: dict[str, PermidEvidence],
     db_path: Path,
 ) -> tuple[Database, list[dict[str, Any]], int, int, dict[str, str]]:
-    """Build the separate holdout database with boundary-time metadata."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
         db_path.unlink()
@@ -400,6 +511,7 @@ def _build_validation(
     db: Database,
     lag_rows: list[dict[str, Any]],
     query_records: list[dict[str, Any]],
+    candidate_totals: dict[str, int],
     db_path: Path,
     lags_path: Path,
     evidence_path: Path,
@@ -413,13 +525,15 @@ def _build_validation(
         "report_type": "stage8_holdout_data_validation_only",
         "label": LABEL,
         "status": "passed",
-        "scope": "Pre-registered Stage 8 stage-one holdout with signal-time PermID metadata. No result is claimed in this file.",
+        "scope": "Pre-registered Stage 8 stage-one holdout with bounded signal-time PermID metadata. No result is claimed in this file.",
         "deviations": [
+            "Pre-registration amendment 1 bounds queries by normalised constituent-name matches in boundary-window headlines.",
             "PermIDs are reconstructed only from 24-hour queries ending at each D boundary; no post-publication Definition call is used.",
-            "Only P: codes returned by a boundary query are stored. Stage 7 derives event_code NONE when no subject code is present; no event code is invented.",
+            "Only P: codes returned by a candidate boundary query are used as metadata. Stage 7 derives event_code NONE when no subject code is present; no event code is invented.",
+            "Existing 2,229 evidence rows are reused by (session_date, permid); non-candidate rows remain in the file but are not used as metadata.",
+            "Alias misses are a known limitation: short names and abbreviations that omit the full constituent name are not candidates.",
             "The archive uses newToOld backward paging; oldToNew is not used.",
-            "The supplied holdout price and bhavcopy sources are copied into an isolated runner root; the original source files are not changed.",
-            "Vendor news and boundary queries are capped below the documented 10,000-call daily limit and resume from JSONL evidence after each query.",
+            "The supplied holdout price and bhavcopy sources are copied into an isolated runner root; original source files are not changed.",
         ],
         "sources": {
             "stored_news": {
@@ -454,6 +568,7 @@ def _build_validation(
                 "dedupe_suppressions": suppressions,
                 "session_state": session_state,
                 "index_constituent_sources": index_sources,
+                "candidate_rule": candidate_totals,
             },
             "lseg_daily_prices": {
                 "source": price_manifest["source"],
@@ -478,47 +593,59 @@ def _build_validation(
         },
         "look_ahead": {
             "metadata_resolution_method": (
-                "LSEG constituent PermID query membership over the 24 hours ending at the D boundary"
+                "Bounded constituent PermID query membership over the 24 hours ending at the D boundary"
             ),
             "known_at_signal_time": [
                 "story_id",
                 "headline",
                 "published_at_utc",
                 "source_code",
-                "P: codes returned by the boundary query",
+                "P: codes returned by the candidate boundary query",
             ],
             "added_after_publication": ["P: codes published before the boundary"],
             "added_after_boundary": [],
             "by_index": _lag_by_index(lag_rows),
             "detail_path": str(lags_path.relative_to(ROOT)),
             "query_evidence_path": str(evidence_path.relative_to(ROOT)),
+            "candidate_rule_path": str(CANDIDATE_RULE.relative_to(ROOT)),
         },
         "gate": {
             "lseg": "pass",
             "nse_bhavcopy": "pass",
-            "stored_news": "pass with signal-time PermID query metadata",
+            "stored_news": "pass with bounded signal-time PermID query metadata",
             "decision": "Proceed to the pre-registered labelled Stage 8 stage-one holdout.",
         },
     }
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build the Stage 8 holdout database")
+    parser = argparse.ArgumentParser(description="Build the bounded Stage 8 holdout database")
     parser.add_argument("--archive", default=str(ARCHIVE))
     parser.add_argument("--manifest", default=str(MANIFEST))
     parser.add_argument("--database", default=str(DATABASE))
     parser.add_argument("--lags", default=str(LAGS_PATH))
     parser.add_argument("--query-evidence", default=str(QUERY_EVIDENCE))
+    parser.add_argument("--candidate-rule", default=str(CANDIDATE_RULE))
     parser.add_argument("--validation", default=str(VALIDATION))
     parser.add_argument("--permid-count", type=int, default=DEFAULT_PERMID_COUNT)
+    parser.add_argument("--resume", action="store_true", help="Reuse existing JSONL evidence")
+    parser.add_argument("--max-queries", type=int, default=DEFAULT_MAX_QUERIES)
+    parser.add_argument("--max-runtime-minutes", type=int, default=DEFAULT_MAX_RUNTIME_MINUTES)
     parser.add_argument("--daily-query-cap", type=int, default=DAILY_QUERY_CAP)
     args = parser.parse_args(argv)
+    if not args.resume:
+        print("use --resume so existing evidence is never discarded", file=sys.stderr)
+        return 2
+    if args.max_queries <= 0 or args.max_runtime_minutes <= 0:
+        print("--max-queries and --max-runtime-minutes must be positive", file=sys.stderr)
+        return 2
 
     manifest_path = _resolve_path(args.manifest)
     archive_path = _resolve_path(args.archive)
     db_path = _resolve_path(args.database)
     lags_path = _resolve_path(args.lags)
     evidence_path = _resolve_path(args.query_evidence)
+    candidate_path = _resolve_path(args.candidate_rule)
     validation_path = _resolve_path(args.validation)
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -533,7 +660,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         health = require_health()
     except LsegClientError as exc:
-        print(str(exc), file=sys.stderr)
+        print(f"LSEG session host unavailable; no retry. {exc}", file=sys.stderr)
         return 2
     session_state = str(health.get("state", ""))
     if not _session_is_open(session_state):
@@ -541,18 +668,71 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     client = LsegHostClient()
 
-    query_records_map, rate_snapshot = _collect_queries(
+    names = _constituent_names()
+    plans = _build_day_plans(days, stories, names)
+    existing = _load_query_evidence(evidence_path)
+    result = _collect_queries(
         client,
-        days,
+        plans,
         archive_ids,
-        args.permid_count,
+        existing,
         evidence_path,
+        permid_count=args.permid_count,
         daily_cap=args.daily_query_cap,
+        max_queries=args.max_queries,
+        max_runtime_minutes=args.max_runtime_minutes,
         session_state=session_state,
     )
-    evidence, query_records = _derive_evidence(query_records_map, archive_ids)
+    candidate_totals = {
+        "session_days": len(plans),
+        "candidate_queries": sum(len(plan.candidates) for plan in plans),
+        "skipped_queries": sum(len(plan.skipped) for plan in plans),
+        "new_queries": result.new_queries,
+        "evidence_reuse_count": result.reused_queries,
+        "existing_evidence_rows": len(existing),
+    }
+    candidate_path.parent.mkdir(parents=True, exist_ok=True)
+    candidate_path.write_text(
+        json.dumps(
+            {
+                "label": LABEL,
+                "rule": "uppercase, strip punctuation, collapse spaces, full name substring of headline",
+                "known_limitation": "alias misses when headlines omit the full constituent name",
+                "totals": candidate_totals,
+                "days": result.day_records,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    print(f"session_days {len(plans)}")
+    print(f"candidate_queries {candidate_totals['candidate_queries']}")
+    print(f"skipped_queries {candidate_totals['skipped_queries']}")
+    print(f"new_queries {result.new_queries}")
+    print(f"evidence_reuse_count {result.reused_queries}")
+    print(f"existing_evidence_rows {candidate_totals['existing_evidence_rows']}")
+    if result.stop_reason:
+        print(f"bounded_stop reason={result.stop_reason}")
+        print("resume with: python scripts/build_stage8_holdout_db.py --resume")
+        return 3
+
+    missing = _missing_candidates(plans, result.evidence)
+    if missing:
+        print(f"incomplete_candidate_coverage {len(missing)}")
+        print("resume with: python scripts/build_stage8_holdout_db.py --resume")
+        return 3
+
+    allowed_keys = {
+        _evidence_key(plan.day.isoformat(), permid)
+        for plan in plans
+        for permid in plan.candidates
+    }
+    evidence, query_records = _derive_evidence(result.evidence, archive_ids, allowed_keys)
     if not evidence:
-        raise RuntimeError("no archived story matched a boundary PermID query")
+        raise RuntimeError("no archived story matched a candidate boundary PermID query")
 
     db, lag_rows, suppressions, survivors, index_sources = _build_database(
         stories, evidence, db_path
@@ -574,6 +754,7 @@ def main(argv: list[str] | None = None) -> int:
         db,
         lag_rows,
         query_records,
+        candidate_totals,
         db_path,
         lags_path,
         evidence_path,
@@ -589,17 +770,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     db.close()
 
-    print(f"session_days {len(days)}")
     print(f"news_items_rows {len(stories)}")
     print(f"story_meta_rows {len(evidence)}")
     print(f"index_routing_rows {len(lag_rows)}")
-    print(f"permid_query_calls {len(query_records)}")
-    print(f"permid_request_count {args.permid_count}")
     print("metadata_definition_calls 0")
     print("metadata_cache_hits 0")
     print(f"dedupe_survivors {survivors}")
     print(f"dedupe_suppressions {suppressions}")
-    print(f"rate_limiter_snapshot {json.dumps(rate_snapshot, sort_keys=True)}")
+    print(f"rate_limiter_snapshot {json.dumps(result.rate_snapshot, sort_keys=True)}")
     print(f"validation {validation_path.relative_to(ROOT)}")
     return 0
 
