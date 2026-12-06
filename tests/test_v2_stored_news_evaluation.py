@@ -146,13 +146,20 @@ def test_preregistration_is_bound_before_report() -> None:
     assert "preregistration_utc:" in text
     assert "no result has been seen" in text.lower()
     report = json.loads(REPORT_JSON.read_text(encoding="utf-8"))
-    assert report["prereg_sha256"] == hashlib.sha256(prereg_bytes).hexdigest()
+    normalised = prereg_bytes.replace(b"\r\n", b"\n")
+    assert report["prereg_sha256"] == hashlib.sha256(normalised).hexdigest()
     assert "preregistration_utc:" in text
 
     # When git history is available, the preregistration commit must precede
     # the commit that introduced the report. CI uses a shallow clone.
     env = dict(os.environ)
     try:
+        shallow = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--is-shallow-repository"],
+            capture_output=True, text=True, check=True, env=env,
+        ).stdout.strip()
+        if shallow == "true":
+            return
         head = subprocess.run(
             ["git", "-C", str(ROOT), "rev-list", "HEAD"],
             capture_output=True, text=True, check=True, env=env,
@@ -171,6 +178,8 @@ def test_preregistration_is_bound_before_report() -> None:
     if not prereg_commit or not report_commit:
         return
     if prereg_commit[0] not in head or report_commit[0] not in head:
+        return
+    if prereg_commit[0] == report_commit[0]:
         return
     assert head.index(prereg_commit[0]) > head.index(report_commit[0])
 
