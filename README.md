@@ -1,10 +1,20 @@
 # LSEG News-to-Signal Intraday Options Bot
 
-Monitors LSEG news for four Indian indices, converts classified news into a quantitative signal, and trades index options intraday through a broker API.
+Researches LSEG news for three Indian indices and writes deterministic dry-run decisions. No broker API or live trading is active.
 
-Indices: NIFTY 50, BANK NIFTY, SENSEX, FIN NIFTY.
+Indices: NIFTY 50, BANK NIFTY, FIN NIFTY.
 Session: 09:00 activation, 09:15 monitoring, 15:12 square-off, IST.
-Status: **Stage 2 — structure, CI and laptop scheduling.** No trading logic yet.
+Status: V2 sentiment-only research branch. Stage 8 is STOP; dashboard and forward test remain blocked.
+
+## Current direction
+
+The active research branch is **sentiment-only V2**. It has three index
+sentiment agents, NIFTY, BANKNIFTY and FINNIFTY, and one Main verification and
+execution agent. SENSEX is no longer part of active work. It remains in
+historical reports and evidence only.
+
+The sections below describe the earlier architecture and are retained for
+audit. Stage 8 is STOP; Stage 9 and Stage 10 remain blocked.
 
 House rules: [`rules.md`](rules.md). Stage gates: [`docs/ROADMAP.md`](docs/ROADMAP.md). Full design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Current state: [`PROJECT_STATE.md`](PROJECT_STATE.md).
 
@@ -70,7 +80,7 @@ logs/        heartbeat.log, gitignored
 .github/     CI: ruff then pytest on push and pull request
 ```
 
-Stage 2 builds structure only. The module tree in `docs/ARCHITECTURE.md` section 8.2 belongs to later stages and is deliberately absent.
+The earlier structure stage built only the repository skeleton. The module tree in `docs/ARCHITECTURE.md` section 8.2 belongs to the historical staged plan and is not the V2 active layout.
 
 ## Continuous integration
 

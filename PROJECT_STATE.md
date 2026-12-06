@@ -2,13 +2,68 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-06T12:41:27.747103+05:30 (2026-12-06T07:11:27.451676Z).
+Last updated: 2026-12-06T13:02:14.933277+05:30 (2026-12-06T07:32:14.933277Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Bounded holdout completion. Amendment 1 was committed before vendor
-work, the candidate query loop was bounded, the host closed cleanly, and a third
-holdout report was produced with STOP. All three earlier STOP reports remain
-unchanged.
+Updated by: V2 pivot digest correction. README stale active-index and status
+lines were fixed, and the four-document V2 digest was committed. Stage 8 remains
+STOP and the four STOP reports remain unchanged.
+
+---
+
+## V2 pivot digest, 2026-12-06
+
+Recorded at `2026-12-06T07:29:31.050779Z`
+(`2026-12-06T12:59:31.050779+05:30`, computed). No build has started. This is a
+context digest only: no source code, test, config, report or commit was changed
+by this entry.
+
+**Old active architecture:**
+- 22 agents.
+- Sentiment, fundamental, index-specific, risk, central collapse, portfolio
+  clearance and execution layers.
+- NIFTY, BANKNIFTY and FINNIFTY active.
+- SENSEX shadow-only.
+
+**New V2 active architecture:**
+- NIFTY sentiment agent.
+- BANKNIFTY sentiment agent.
+- FINNIFTY sentiment agent.
+- Main verification and execution agent.
+- Four active agents total.
+
+**SENSEX removal:** SENSEX is removed completely from the active project. There
+is no SENSEX sentiment agent, shadow agent, config, route, runtime path, test
+target, report target, prompt target or future work. Historical reports,
+commits and evidence stay immutable for audit. SENSEX is historical evidence
+only, never part of the V2 active path.
+
+**Trading logic:** News sentiment alone. No fundamental analysis, risk analysis
+agent, RSI, option-chain enrichment, event-code inference, central collapse
+agent or portfolio clearance agent. Each index sentiment agent scores routed
+Reuters news with a local deterministic analyzer and reports to Main. Main
+verifies schema, source, exact PermID routing, UTC bounds, dedupe and confidence,
+then writes the dry-run execution record if the rule passes. Mechanical capital
+and stop-loss limits remain hard constants in the executor; they are not a
+risk-analysis agent. No LLM provider, broker API, live trading, intraday data
+purchase or Stage 9/10 work is authorised.
+
+**Immutable evidence:** All four STOP reports and ids are unchanged:
+`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`,
+`78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3`,
+`7ff6ccf73e19d9198a0adbcc08872b95600184d4c39d3a59b138a779567c99cf` and
+`88c0b112527605d8872141ba2cc77a0b32b62944b9fb5bdcd15a97d7494ca92a`.
+
+All four are STOP. Do not soften them, tune anything after seeing them, claim
+that profit proves news moves the market, or claim that loss proves news cannot
+move the market. Any future report must compare against a pre-registered
+baseline. Stage 8 remains STOP. Stage 9 dashboard and Stage 10 Dhan sandbox
+forward test remain blocked. This pivot is not Stage 9, Stage 10 or Stage 11.
+It is a separate V2 research branch. The next prompt must not be described as a
+roadmap stage.
+
+Digest correction: the stale README active-index line and Stage 2 status line
+were corrected at this digest update.
 
 ---
 

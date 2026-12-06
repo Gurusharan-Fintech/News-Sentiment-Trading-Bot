@@ -6,6 +6,21 @@ Read `rules.md` first. Agent design is binding in `docs/AGENT-ARCHITECTURE.md`.
 
 ---
 
+## V2 research branch, not a roadmap stage
+
+The sentiment-only V2 pivot is a separate research branch. It is not Stage 9,
+Stage 10 or Stage 11, and the next prompt must not be described as a roadmap
+stage. Stage 8 remains STOP across all four immutable reports. Stage 9 dashboard
+and Stage 10 Dhan sandbox forward test remain blocked by that STOP.
+
+The V2 active contract has four agents: NIFTY sentiment, BANKNIFTY sentiment,
+FINNIFTY sentiment, and Main verification and execution. SENSEX is historical
+evidence only and has no active config, route, runtime path, test target, report
+target, prompt target or future work. The staged plan below remains the
+historical roadmap, not the V2 build sequence.
+
+---
+
 ## How this plan is used
 
 A separate build task executes the work. This document is the contract between the planning role and the build role.

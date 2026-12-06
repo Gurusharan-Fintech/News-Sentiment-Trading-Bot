@@ -6,6 +6,35 @@ How the specified 22-agent structure runs, and what has to be true for it to wor
 
 ---
 
+## V2 active contract
+
+The active research branch is sentiment-only V2. It has exactly four active
+agents:
+
+| Agent | Job |
+|---|---|
+| NIFTY sentiment agent | Score routed Reuters news for NIFTY with a local deterministic analyzer |
+| BANKNIFTY sentiment agent | Score routed Reuters news for BANKNIFTY with a local deterministic analyzer |
+| FINNIFTY sentiment agent | Score routed Reuters news for FINNIFTY with a local deterministic analyzer |
+| Main verification and execution agent | Verify schema, source, exact PermID routing, UTC bounds, dedupe and confidence; write the dry-run execution record if the rule passes |
+
+V2 uses news sentiment alone. It has no fundamental analysis, no risk analysis
+agent, no RSI, no option-chain enrichment, no event-code inference, no central
+collapse agent and no portfolio clearance agent. Mechanical capital and
+stop-loss limits remain hard constants in the executor; they are not a
+risk-analysis agent. No LLM provider, broker API, live trading or intraday data
+purchase is part of this contract.
+
+SENSEX is removed from the active project. There is no SENSEX sentiment agent,
+shadow agent, route, runtime path, test target, report target, prompt target or
+future work. Historical SENSEX reports, commits and evidence stay immutable for
+audit.
+
+The 22-agent contract below sections 1 to 13 is historical reference only. It
+is not the active V2 contract and must not be used as a build prompt for V2.
+
+---
+
 ## 1. The structure as specified
 
 One Central Main Agent, four index groups of five, one Place Trade Agent. Twenty-two logical agents.
