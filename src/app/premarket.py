@@ -39,7 +39,7 @@ log = structlog.get_logger(__name__)
 
 TOP_DRIVERS = 5
 THIN_EVIDENCE_THRESHOLD = 5
-INDEX_ORDER = ("nifty", "banknifty", "finnifty", "sensex")
+INDEX_ORDER = ("nifty", "banknifty", "finnifty")
 
 
 @dataclass(frozen=True)

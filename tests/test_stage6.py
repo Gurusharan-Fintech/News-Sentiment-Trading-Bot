@@ -108,8 +108,8 @@ def _context() -> dict[str, Any]:
 
 def test_registry_still_has_exactly_twenty_two_agents(paper_config: Any) -> None:
     registry = build_registry(paper_config)
-    assert len(registry) == 22
-    assert len(registry.addresses()) == 22
+    assert len(registry) == 17
+    assert len(registry.addresses()) == 17
 
 
 def test_three_same_sign_proposals_collapse_to_one_single_trade_size(

@@ -41,7 +41,6 @@ from .indexes.enrichment import THIN_EVIDENCE_THRESHOLD, IndexEnricher
 from .indexes.finnifty import FinniftyChainAdapter
 from .indexes.nifty import NiftyChainAdapter
 from .indexes.rsi import FixtureRsiProvider, RsiProvider, RsiSnapshot
-from .indexes.sensex import SensexChainAdapter, SensexShadowDecision
 from .latency import LatencyRecorder
 from .ledger import Ledger
 from .monitor import CentralMonitor, DryRunBrokerStub
@@ -49,15 +48,14 @@ from .news.sentiment import LexiconClassifier
 
 log = structlog.get_logger(__name__)
 
-ALL_INDICES = ("nifty", "banknifty", "finnifty", "sensex")
+ALL_INDICES = ("nifty", "banknifty", "finnifty")
 ACTIVE_INDICES = ("nifty", "banknifty", "finnifty")
-SHADOW_INDICES = ("sensex",)
-STAGE7_INDICES = ("nifty", "banknifty", "finnifty", "sensex")
+SHADOW_INDICES: tuple[str, ...] = ()
+STAGE7_INDICES = ("nifty", "banknifty", "finnifty")
 THIN_OUTPUT_TYPES = {
     "nifty": "NiftyThinEvidence",
     "banknifty": "BankniftyThinEvidence",
     "finnifty": "FinniftyThinEvidence",
-    "sensex": "SensexThinEvidence",
 }
 DEFAULT_MAX_SPREAD_PCT = 0.15
 
@@ -176,7 +174,7 @@ class AgentRegistry:
 
 def default_chain(index: str) -> ChainFixture:
     """A small injected chain fixture. It is not broker data."""
-    lot = {"nifty": 65, "banknifty": 30, "finnifty": 60, "sensex": 20}[index]
+    lot = {"nifty": 65, "banknifty": 30, "finnifty": 60}[index]
     return ChainFixture(
         index=index,
         quotes=(
@@ -194,11 +192,6 @@ def config_digest(config: Any) -> str:
     for name, spec in config.indices.items():
         data = spec.model_dump(mode="json")
         data.pop("static_constituents", None)
-        if name == "sensex":
-            # The old digest carried false. Static provenance is evidence, not
-            # decision config, so pin the historical value and keep earlier
-            # deterministic session ids stable.
-            data["constituents_available"] = False
         specs[name] = data
     payload = {
         "news": config.news.model_dump(mode="json"),
@@ -246,7 +239,6 @@ class IntradaySession:
         nifty_chain: NiftyChainAdapter | None = None,
         banknifty_chain: BankniftyChainAdapter | None = None,
         finnifty_chain: FinniftyChainAdapter | None = None,
-        sensex_chain: SensexChainAdapter | None = None,
         replay: bool = False,
     ) -> None:
         self.db = db
@@ -276,12 +268,10 @@ class IntradaySession:
         self.nifty_chain = nifty_chain or NiftyChainAdapter(config)
         self.banknifty_chain = banknifty_chain or BankniftyChainAdapter(config)
         self.finnifty_chain = finnifty_chain or FinniftyChainAdapter(config)
-        self.sensex_chain = sensex_chain or SensexChainAdapter(config)
         self.index_chains = {
             "nifty": self.nifty_chain,
             "banknifty": self.banknifty_chain,
             "finnifty": self.finnifty_chain,
-            "sensex": self.sensex_chain,
         }
         fixtures = dict(chain_fixtures or {name: default_chain(name) for name in ALL_INDICES})
         trade_date = date.fromisoformat(self.trade_date)
@@ -583,20 +573,6 @@ class IntradaySession:
                 created_at=moment,
             )
             return
-        if index == "sensex":
-            self.db.save_sensex_context(
-                self.session_id,
-                driver_key=driver_key,
-                story_count=len(story_ids),
-                thin_evidence=thin,
-                weight=sum(float(story.get("weight", 1.0)) for _, story in items),
-                permids=permids,
-                matched_constituents=constituents,
-                rsi=rsi.to_dict(),
-                chain=chain_context,
-                created_at=moment,
-            )
-            return
         raise ValueError(f"index {index!r} has no Stage 7 context store")
 
     def _save_index_explanation(
@@ -651,55 +627,6 @@ class IntradaySession:
             self.db.save_finnifty_proposal_explanation(self.session_id, **fields)
             return
         raise ValueError(f"index {index!r} has no Stage 7 explanation store")
-
-    def _save_sensex_shadow(
-        self,
-        decision_id: str,
-        driver_key: str,
-        items: list[tuple[dict[str, Any], dict[str, Any]]],
-        rsi: RsiSnapshot,
-        thin_evidence: bool,
-        risk_reasons: Sequence[str],
-        decision_reasons: Sequence[str],
-        main_index_reasons: Sequence[str],
-        moment: Any,
-    ) -> SensexShadowDecision:
-        """Store one shadow decision. No proposal, clearance or order is created."""
-        story_ids, permids, constituents, sentiment_inputs = self._nifty_story_fields(items)
-        reasons = sorted(
-            set(risk_reasons)
-            | set(decision_reasons)
-            | set(main_index_reasons)
-            | ({"THIN_EVIDENCE"} if thin_evidence else set())
-        )
-        fields = {
-            "decision_id": decision_id,
-            "session_id": self.session_id,
-            "driver_key": driver_key,
-            "event_code": self._event_code_from_driver(driver_key),
-            "story_ids": story_ids,
-            "permids": permids,
-            "matched_constituents": constituents,
-            "sentiment_inputs": sentiment_inputs,
-            "rsi": rsi.to_dict(),
-            "chain": self.sensex_chain.context(date.fromisoformat(self.trade_date)),
-            "risk_reason_codes": sorted(risk_reasons),
-            "decision_reason_codes": sorted(decision_reasons),
-            "main_index_reason_codes": sorted(main_index_reasons),
-            "reason_codes": reasons,
-            "thin_evidence": thin_evidence,
-            "created_at": moment.isoformat(),
-        }
-        shadow_id = contract_id(fields)
-        decision_fields = dict(fields)
-        decision_fields["created_at"] = moment
-        decision = SensexShadowDecision(shadow_decision_id=shadow_id, **decision_fields)
-        if not self.replay_mode:
-            data = decision.to_dict()
-            data.pop("session_id")
-            data["created_at"] = moment
-            self.db.save_sensex_shadow_decision(self.session_id, **data)
-        return decision
 
     async def _run_chain(
         self, index: str, driver_key: str, items: list[tuple[dict[str, Any], dict[str, Any]]]
@@ -761,21 +688,6 @@ class IntradaySession:
                     {"output_type": "ClusterSignal", "output": cluster_data},
                     {"output_type": THIN_OUTPUT_TYPES[index], "output": payload},
                 ]
-                if index == "sensex":
-                    shadow = self._save_sensex_shadow(
-                        cluster_id,
-                        driver_key,
-                        items,
-                        rsi_snapshot,
-                        True,
-                        [],
-                        [],
-                        ["SHADOW_INDEX"],
-                        moment,
-                    )
-                    result_rows.append(
-                        {"output_type": "SensexShadowDecision", "output": shadow.to_dict()}
-                    )
                 self.results.extend(result_rows)
                 return None
 
@@ -841,59 +753,6 @@ class IntradaySession:
                 reason_codes=tuple(decision_data["gates_failed"]),
                 created_at=moment,
             )
-
-        if index == "sensex":
-            main_agent = self.registry.agents[f"{index}.main_index"]
-            assert isinstance(main_agent, IndexMainAgent)
-            shadow_proposal = {
-                "index": index,
-                "instrument": "NONE",
-                "lots": 0,
-                "expiry": "unavailable",
-                "strike": 0.0,
-                "option_type": "NONE",
-                "delta_target": 0.0,
-                "premium_outlay": 0.0,
-            }
-            main_decision = main_agent.compute(
-                {
-                    "proposal": shadow_proposal,
-                    "index": index,
-                    "book_context": self._book_context(),
-                },
-                moment,
-            )
-            if not self.replay_mode:
-                self.ledger.record_event(
-                    self.session_id,
-                    agent_name=f"{index}.main_index",
-                    event_type="rejection",
-                    decision_id=cluster_id,
-                    driver_key=driver_key,
-                    index_name=index,
-                    reason_codes=tuple(main_decision.reason_codes),
-                    created_at=moment,
-                )
-            shadow = self._save_sensex_shadow(
-                cluster_id,
-                driver_key,
-                items,
-                rsi_snapshot,
-                False,
-                risk_data["reason_codes"],
-                decision_data["gates_failed"],
-                main_decision.reason_codes,
-                moment,
-            )
-            self.results.extend(
-                [
-                    {"output_type": "ClusterSignal", "output": cluster_data},
-                    {"output_type": "RiskAssessment", "output": risk_data},
-                    {"output_type": "OpportunityDecision", "output": decision_data},
-                    {"output_type": "SensexShadowDecision", "output": shadow.to_dict()},
-                ]
-            )
-            return None
 
         proposal, _ = self._agent(
             f"{index}.position_calculation",
@@ -1256,22 +1115,6 @@ class IntradaySession:
                 {
                     "output_type": "FinniftyProposalExplanation",
                     "agent_name": "finnifty.explanation",
-                    "output": canonical_json(dict(row)),
-                }
-            )
-        for row in self.db.sensex_contexts_for(session_id):
-            results.append(
-                {
-                    "output_type": "SensexContext",
-                    "agent_name": "sensex.enrichment",
-                    "output": canonical_json(dict(row)),
-                }
-            )
-        for row in self.db.sensex_shadow_decisions_for(session_id):
-            results.append(
-                {
-                    "output_type": "SensexShadowDecision",
-                    "agent_name": "sensex.shadow",
                     "output": canonical_json(dict(row)),
                 }
             )

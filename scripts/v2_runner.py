@@ -1,0 +1,179 @@
+"""Runner for the V2 sentiment-only active path.
+
+Commands: --self-test, --replay, --explain and --news-smoke. Replay is a byte
+identical read of a stored session. Self-test uses fixed local fixtures. No
+order path, provider call or exchange data path is present here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from lseg_client import LsegHostClient, require_health
+
+from app.clock import market_instant, now_utc
+from app.config import load_config
+from app.news.ingest import Story, fetch_window
+from app.v2 import RoutedStoryInput, canonical, load_v2_config, run_session
+
+CONFIG_PATH = ROOT / "config" / "v2.toml"
+SESSION_DIR = ROOT / "data" / "v2" / "sessions"
+NEWS_QUERY = "(G:5B) AND source:RTRS"
+
+
+def _fixture_stories(boundary: datetime) -> list[RoutedStoryInput]:
+    published = (boundary - timedelta(hours=2)).isoformat()
+    resolved = (boundary - timedelta(minutes=30)).isoformat()
+    headlines = (
+        "HDFC Bank profit beats estimates and margins expand",
+        "HDFC Bank loan growth climbs and upgrade follows",
+        "HDFC Bank gains share as asset quality improves",
+    )
+    stories = [
+        RoutedStoryInput(
+            story_id=f"v2-fixture-accept-{number}",
+            published_at_utc=published,
+            resolved_at_utc=resolved,
+            source_code="NS:RTRS",
+            headline=headline,
+            subject_codes=("P:4295873232", "M:3F"),
+            permids=("4295873232",),
+        )
+        for number, headline in enumerate(headlines, start=1)
+    ]
+    stories.append(
+        RoutedStoryInput(
+            story_id="v2-fixture-reject-source",
+            published_at_utc=published,
+            resolved_at_utc=resolved,
+            source_code="NS:OTHER",
+            headline="HDFC Bank profit beats estimates",
+            subject_codes=("P:4295873232",),
+            permids=("4295873232",),
+        )
+    )
+    return stories
+
+
+def _session_path(session_id: str) -> Path:
+    return SESSION_DIR / f"{session_id}.json"
+
+
+def _read_session(session_id: str) -> dict[str, Any]:
+    path = _session_path(session_id)
+    if not path.exists():
+        raise SystemExit(f"no stored V2 session {session_id}")
+    return canonical(__import__("json").loads(path.read_text(encoding="utf-8")))
+
+
+def _self_test() -> int:
+    config = load_v2_config(CONFIG_PATH)
+    market = load_config("paper").market
+    boundary = market_instant(date(2026, 12, 3), "report", market)
+    session = run_session(_fixture_stories(boundary), config, boundary, now_fn=now_utc)
+    SESSION_DIR.mkdir(parents=True, exist_ok=True)
+    _session_path(str(session["session_id"])).write_text(
+        canonical(session) + "\n", encoding="utf-8"
+    )
+    accepted = sum(1 for row in session["verifications"] if row["result"]["accepted"])
+    rejected = len(session["verifications"]) - accepted
+    print(f"agents {len(session['agent_registry'])}")
+    for address in session["agent_registry"]:
+        print(f"  {address}")
+    print(f"session {session['session_id']}")
+    print(f"boundary_utc {session['boundary_utc']}")
+    print(f"config_sha256 {session['config_sha256']}")
+    print(f"input_stories {len(session['input_stories'])}")
+    print(f"accepted {accepted}")
+    print(f"rejected {rejected}")
+    print(f"dry_run_executions {len(session['dry_run_executions'])}")
+    print(f"latency_p50_ms {session['latency_p50_ms']}")
+    print(f"latency_p95_ms {session['latency_p95_ms']}")
+    return 0 if accepted == 3 and rejected == 1 and len(session["dry_run_executions"]) == 3 else 1
+
+
+def _replay(session_id: str) -> int:
+    print(_read_session(session_id))
+    return 0
+
+
+def _explain(session_id: str) -> int:
+    import json
+
+    session = json.loads(_read_session(session_id))
+    print(f"session {session['session_id']}")
+    for row in session["verifications"]:
+        result = row["result"]
+        status = "accept" if result["accepted"] else "reject"
+        reasons = ",".join(result["reason_codes"]) or "-"
+        print(f"story {result['story_id']} {status} {reasons}")
+    for row in session["index_summaries"]:
+        summary = row["summary"]
+        result = row["result"]
+        reasons = ",".join(result["reason_codes"]) or "-"
+        print(
+            f"index {summary['index']} count={summary['story_count']} "
+            f"score={summary['score']} direction={summary['direction']} "
+            f"result={'accept' if result['accepted'] else 'reject'} {reasons}"
+        )
+    return 0
+
+
+def _news_smoke() -> int:
+    try:
+        require_health()
+    except Exception as exc:  # noqa: BLE001 - one clear operational error
+        print(f"LSEG session host unavailable: {exc}", file=sys.stderr)
+        return 2
+    end = now_utc()
+    start = end - timedelta(hours=24)
+    client = LsegHostClient()
+    stories: list[Story]
+    stories, coverage = fetch_window(
+        client, NEWS_QUERY, start, end, None, page_size=250, max_pages=2
+    )
+    print(f"query {NEWS_QUERY}")
+    print(f"window_utc {start.isoformat()} to {end.isoformat()}")
+    print(f"stories {len(stories)}")
+    print(f"covered {coverage.covered}")
+    print(f"pages {coverage.pages}")
+    return 0 if coverage.covered else 1
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="V2 sentiment-only runner")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--self-test", action="store_true")
+    group.add_argument("--replay", action="store_true")
+    group.add_argument("--explain", action="store_true")
+    group.add_argument("--news-smoke", action="store_true")
+    parser.add_argument("session_id", nargs="?", help="session id for replay or explain")
+    parser.add_argument("--session", help="session id for replay or explain")
+    args = parser.parse_args(argv)
+    if (args.replay or args.explain) and not (args.session or args.session_id):
+        parser.error("replay and explain require a session id")
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    if args.self_test:
+        return _self_test()
+    session_id = str(args.session or args.session_id)
+    if args.replay:
+        return _replay(session_id)
+    if args.explain:
+        return _explain(session_id)
+    return _news_smoke()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

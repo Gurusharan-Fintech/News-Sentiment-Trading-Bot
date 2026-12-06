@@ -26,6 +26,7 @@ data/news/*.csv
 data/stage8_extension/
 data/stage8_extension_earlier/
 data/stage8_holdout/
+data/v2/
 
 # Logs. heartbeat.log is proof the scheduler fired, not source.
 logs/*

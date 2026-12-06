@@ -46,7 +46,6 @@ from app.clock import (
 )
 from app.config import load_config
 from app.indexes.enrichment import IndexEnricher
-from app.indexes.sensex import sync_static_constituents
 from app.intraday import IntradaySession, LsegNewsPollSource, config_digest
 from app.logging_setup import close_logging, configure_logging
 from app.news.ingest import Story, fetch_window
@@ -59,12 +58,11 @@ LOG_PATH = ROOT / "logs" / "index.log"
 SESSION_DATE = date(2026, 12, 3)
 POLL_INTERVAL_S = 20
 FILL_EVERY_POLLS = 60
-SUPPORTED_INDICES = ("nifty", "banknifty", "finnifty", "sensex")
+SUPPORTED_INDICES = ("nifty", "banknifty", "finnifty")
 INDEX_LABELS = {
     "nifty": "NIFTY",
     "banknifty": "BANKNIFTY",
     "finnifty": "FINNIFTY",
-    "sensex": "SENSEX",
 }
 NIFTY_FILL_HEADLINES = (
     "SYNTHETIC_FILL NIFTY constituent profit surge and revenue guidance beats estimates",
@@ -124,9 +122,6 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     group.add_argument("--self-test", action="store_true", help="run one synthetic session")
     group.add_argument("--replay", action="store_true", help="rebuild a stored session")
     group.add_argument("--explain", metavar="PROPOSAL_ID", help="explain one stored proposal")
-    group.add_argument(
-        "--explain-shadow", metavar="SHADOW_ID", help="explain one SENSEX shadow decision"
-    )
     group.add_argument("--news-smoke", action="store_true", help="one real LSEG poll")
     parser.add_argument("--session", help="session id for --replay or --explain")
     args = parser.parse_args(argv)
@@ -285,8 +280,6 @@ def _run_synthetic_session(
     session.activate()
 
     async def run() -> dict[str, Any]:
-        if index == "sensex":
-            sync_static_constituents(db, config)
         stored = _stored_stories(db, index, config)
         enriched = IndexEnricher(db, index).enrich(stored)
         boundary = [story.to_boundary() for story in enriched.stories]
@@ -648,8 +641,6 @@ def _news_smoke(index: str) -> int:
     configure_logging(log_path=LOG_PATH)
     db = Database(DB_PATH).connect()
     config = load_config("paper")
-    if index == "sensex":
-        sync_static_constituents(db, config)
     started = to_utc(now_utc())
     session_id = "smoke-" + hashlib.sha256(
         f"{index}|{started.isoformat()}|{config.indices[index].model_dump(mode='json')}".encode()

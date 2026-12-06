@@ -61,10 +61,10 @@ def _result(results: list[dict[str, Any]], output_type: str) -> dict[str, Any]:
     return next(row["output"] for row in results if row["output_type"] == output_type)
 
 
-def test_registry_has_exactly_twenty_two_addressable_agents(paper_config: Any) -> None:
+def test_registry_has_exactly_seventeen_historical_addressable_agents(paper_config: Any) -> None:
     registry = build_registry(paper_config)
-    assert len(registry) == 22
-    assert len(registry.addresses()) == 22
+    assert len(registry) == 17
+    assert len(registry.addresses()) == 17
     assert "central.central_main" in registry.addresses()
     assert "place_trade.place_trade" in registry.addresses()
     for index in ALL_INDICES:
@@ -73,16 +73,13 @@ def test_registry_has_exactly_twenty_two_addressable_agents(paper_config: Any) -
             assert f"{index}.{kind}" in registry.addresses()
 
 
-def test_active_groups_and_sensex_shadow(paper_config: Any) -> None:
+def test_active_groups_are_enabled(paper_config: Any) -> None:
     registry = build_registry(paper_config)
     for index in ACTIVE_INDICES:
         agent = registry.agents[f"{index}.main_index"]
         assert isinstance(agent, IndexMainAgent)
         assert agent.enabled is True
         assert agent.shadow is False
-    sensex = registry.agents["sensex.main_index"]
-    assert isinstance(sensex, IndexMainAgent)
-    assert sensex.shadow is True
 
 
 def test_external_boundary_polls_every_twenty_seconds(paper_config: Any) -> None:

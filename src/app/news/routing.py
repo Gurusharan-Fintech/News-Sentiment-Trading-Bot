@@ -209,7 +209,7 @@ def refresh_constituents(
 def load_constituents(db: Any) -> dict[str, list[Constituent]]:
     """Read the cached constituents into routing form."""
     table: dict[str, list[Constituent]] = {}
-    for index_name in ("nifty", "banknifty", "finnifty", "sensex"):
+    for index_name in ("nifty", "banknifty", "finnifty"):
         rows = db.get_constituents(index_name)
         table[index_name] = [
             Constituent(

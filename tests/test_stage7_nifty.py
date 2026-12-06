@@ -188,7 +188,7 @@ def test_thin_cluster_never_produces_a_trade_proposal(db: Any, paper_config: Any
     results = _run_stories(session, [item.to_boundary() for item in enriched.stories])
     session.finish()
 
-    assert len(session.registry) == 22
+    assert len(session.registry) == 17
     assert not _outputs(results, "TradeProposal")
     thin = _outputs(results, "NiftyThinEvidence")
     assert len(thin) == 1

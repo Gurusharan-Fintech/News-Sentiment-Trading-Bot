@@ -1,9 +1,8 @@
 """Main Index Agent: stateful approval for one index.
 
 The index agent approves a fully specified proposal, or reduces it. It can
-never increase size. SENSEX is shadow: it runs the same code and records a
-rejection with `SHADOW_INDEX`, so the group is present without an invented
-position.
+never increase size. V2 replaces this historical Stage 5 agent with the
+Main verification and execution agent in `app.v2`.
 
 What this module does not do: it does not classify, clear portfolio limits or
 call a broker.

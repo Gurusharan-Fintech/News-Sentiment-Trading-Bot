@@ -59,12 +59,11 @@ def _build():
         coverage=_coverage(),
         scored=_scored(),
         counts={"seen": 5, "suppressed": 2, "scored": 2, "unresolved": 1},
-        constituents={"nifty": NIFTY, "banknifty": [], "finnifty": [], "sensex": []},
-        constituents_as_of={"nifty": "2026-12-02", "banknifty": None,
-                            "finnifty": None, "sensex": None},
+        constituents={"nifty": NIFTY, "banknifty": [], "finnifty": []},
+        constituents_as_of={"nifty": "2026-12-02", "banknifty": None, "finnifty": None},
         provider="lexicon",
         version="lexicon-1",
-        warnings=["sensex: no constituents available, nothing can be routed to this index"],
+        warnings=["banknifty: no constituents available, nothing can be routed to this index"],
     )
 
 
@@ -102,10 +101,10 @@ def test_unresolved_is_counted_separately() -> None:
 
 
 def test_index_without_constituents_routes_nothing_and_says_so() -> None:
-    sensex = next(item for item in _build()["indices"] if item["name"] == "sensex")
-    assert sensex["constituents_available"] is False
-    assert sensex["stories"] == 0
-    assert sensex["top_drivers"] == []
+    banknifty = next(item for item in _build()["indices"] if item["name"] == "banknifty")
+    assert banknifty["constituents_available"] is False
+    assert banknifty["stories"] == 0
+    assert banknifty["top_drivers"] == []
 
 
 def test_top_drivers_are_ordered_by_influence() -> None:

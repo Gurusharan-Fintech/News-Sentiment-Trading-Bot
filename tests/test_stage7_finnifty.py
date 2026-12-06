@@ -6,7 +6,7 @@ seeded into an isolated database so CI does not depend on the local gitignored
 file.
 
 What this file does not test: live trading, broker calls, an LLM provider or
-SENSEX.
+FINNIFTY.
 """
 
 from __future__ import annotations
@@ -220,7 +220,7 @@ def test_finnifty_thin_cluster_produces_no_proposal(db: Any, paper_config: Any) 
     results = _run_stories(session, [item.to_boundary() for item in enriched.stories])
     session.finish()
 
-    assert len(session.registry) == 22
+    assert len(session.registry) == 17
     assert not _outputs(results, "TradeProposal")
     thin = _outputs(results, "FinniftyThinEvidence")
     assert len(thin) == 3
@@ -333,11 +333,10 @@ def test_finnifty_monthly_chain_rules_and_config_isolation(config_dir: Path) -> 
         FinniftyChainAdapter(broken)
 
 
-def test_enrichment_keeps_earlier_wrappers_and_rejects_sensex(db: Any) -> None:
+def test_enrichment_keeps_earlier_wrappers(db: Any) -> None:
     assert NiftyEnricher(db).index == "nifty"
     assert BankniftyEnricher(db).index == "banknifty"
     assert FinniftyEnricher(db).index == "finnifty"
-    assert IndexEnricher(db, "sensex").index == "sensex"
     with pytest.raises(EnrichmentError):
         IndexEnricher(db, "unknown-index")
 
@@ -413,21 +412,3 @@ def test_explain_missing_finnifty_id_exits_nonzero() -> None:
     )
     assert result.returncode != 0
     assert "no stored FINNIFTY proposal" in result.stderr
-
-
-def test_runner_accepts_sensex_shadow_only() -> None:
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "scripts" / "index_runner.py"),
-            "--index",
-            "sensex",
-            "--self-test",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0
-    assert "sensex (shadow)" in result.stdout
-    assert "proposals 0" in result.stdout

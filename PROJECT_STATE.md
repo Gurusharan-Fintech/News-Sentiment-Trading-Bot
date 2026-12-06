@@ -2,12 +2,12 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-06T13:02:14.933277+05:30 (2026-12-06T07:32:14.933277Z).
+Last updated: 2026-12-06T13:27:11.324910+05:30 (2026-12-06T07:57:11.324910Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: V2 pivot digest correction. README stale active-index and status
-lines were fixed, and the four-document V2 digest was committed. Stage 8 remains
-STOP and the four STOP reports remain unchanged.
+Updated by: V2 sentiment-only build. The four-agent active path was added,
+SENSEX was removed from active code, config, runtime and tests, and all checks
+passed locally. Stage 8 remains STOP and the four STOP reports remain unchanged.
 
 ---
 
@@ -64,6 +64,81 @@ roadmap stage.
 
 Digest correction: the stale README active-index line and Stage 2 status line
 were corrected at this digest update.
+
+## V2 build, 2026-12-06
+
+**Status: built and verified locally.** This is the V2 research branch, not
+Stage 9, Stage 10 or Stage 11. Stage 8 remains STOP across all four immutable
+reports. No dashboard, forward test, broker call, live order or provider call
+was started.
+
+### Active contract
+
+```text
+active_agents 4
+nifty.sentiment
+banknifty.sentiment
+finnifty.sentiment
+main.verification_execution
+config_sha256 a664103a25b09be1199be48bd631678ff89710a70c040b1eb0b49b9664b9e059
+```
+
+`src/app/v2/` holds the registry, local deterministic analyzer, three index
+sentiment agents, Main verification and dry-run execution, contracts and UTC
+latency records. `config/v2.toml` contains only NIFTY, BANKNIFTY and FINNIFTY.
+SENSEX was removed from `config/indices.toml`, active runtime paths, the Stage 7
+CLI and active tests. Historical reports, commits and evidence were not changed.
+
+### Verification
+
+```text
+pytest 277 passed, 6 warnings in 52.91s
+ruff check . All checks passed!
+
+v2_runner --self-test
+agents 4
+session 390174b9e934afde5a53
+boundary_utc 2026-12-03T03:30:00+00:00
+input_stories 4
+accepted 3
+rejected 1
+dry_run_executions 3
+latency_p50_ms 0.261
+latency_p95_ms 1.222
+
+replay sha256 789ed96520075bb5b1705881a22783350e93826f5a6a0845ee97d2cbce4626d9
+replay_cmp_exit 0
+static_scan_forbidden_matches []
+protected_report_diff_exit 0
+```
+
+The self-test uses four fixed local fixtures. Three accepted Reuters stories
+route to the active indexes and clear the three-story threshold. One rejected
+input has a non-Reuters source. Main records reason codes for the rejection.
+Latency p50 and p95 are measured from this local self-test only. They are not
+an operational speed target.
+
+### Deviations and limitations
+
+1. V2 is separate from the historical Stage 5 to Stage 8 architecture. The
+   legacy registry was reduced from 22 to 17 agents by removing the SENSEX
+   shadow group. V2 itself has exactly four agents.
+2. Sentiment is a local deterministic lexicon. It is crude and does not claim
+   that profit proves news moves the market or loss proves news cannot move it.
+3. Capital and stop limits are hard constants in the executor. They are not an
+   analytical agent.
+4. No fundamental analysis, risk analysis agent, RSI, option-chain component,
+   event-code inference, central collapse, portfolio clearance, provider,
+   broker path or live order exists in the V2 active path.
+5. `--news-smoke` exists but was not run. No LSEG, NSE, broker or provider call
+   was made during this build.
+
+### Exact next step
+
+Keep all four STOP reports immutable. Do not tune after results, buy intraday
+data, start Stage 9, activate trading or claim a forward test. Review the V2
+self-test evidence first. Any later forward test requires explicit user
+approval and a separate pre-registration against a baseline.
 
 ---
 

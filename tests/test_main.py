@@ -33,12 +33,10 @@ def test_check_reports_the_gate_values(capsys: pytest.CaptureFixture[str]) -> No
 def test_check_marks_forward_test_groups_tradable(capsys: pytest.CaptureFixture[str]) -> None:
     cli.main(["--check"])
     rows = _index_rows(capsys.readouterr().out)
-    assert set(rows) == {"nifty", "banknifty", "finnifty", "sensex"}
+    assert set(rows) == {"nifty", "banknifty", "finnifty"}
     for name in ("nifty", "banknifty", "finnifty"):
         assert rows[name][3] == "yes", name
         assert rows[name][4] == "no", name
-    assert rows["sensex"][3] == "no"
-    assert rows["sensex"][4] == "yes"
 
 
 def test_unknown_argument_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:

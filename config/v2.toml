@@ -1,0 +1,88 @@
+# V2 active config. News sentiment only. Three active indexes.
+# Permids are exact OA PermIDs used by Stage 4 routing.
+
+[rule]
+min_stories = 3
+min_abs_score = 0.6
+
+[execution]
+capital_inr = 1500000
+max_capital_per_trade_pct = 2.0
+daily_loss_stop_pct = 1.5
+max_open_positions = 2
+no_trade_after_hard_stop = true
+
+[indices.nifty]
+name = "NIFTY 50"
+
+[[indices.nifty.constituents]]
+ric = "HDBK.NS"
+name = "HDFC Bank Limited"
+weight = 13.22
+permid = "4295873232"
+
+[[indices.nifty.constituents]]
+ric = "ICBK.NS"
+name = "ICICI Bank Limited"
+weight = 11.86
+permid = "4295873612"
+
+[[indices.nifty.constituents]]
+ric = "RELI.NS"
+name = "Reliance Industries Ltd"
+weight = 9.11
+permid = "4295872979"
+
+[indices.banknifty]
+name = "BANK NIFTY"
+
+[[indices.banknifty.constituents]]
+ric = "HDBK.NS"
+name = "HDFC Bank Limited"
+weight = 28.0
+permid = "4295873232"
+
+[[indices.banknifty.constituents]]
+ric = "ICBK.NS"
+name = "ICICI Bank Limited"
+weight = 25.0
+permid = "4295873612"
+
+[[indices.banknifty.constituents]]
+ric = "AXBK.NS"
+name = "Axis Bank Ltd."
+weight = 15.0
+permid = "4295873131"
+
+[[indices.banknifty.constituents]]
+ric = "KTKM.NS"
+name = "Kotak Mahindra Bank Ltd."
+weight = 14.0
+permid = "4295872395"
+
+[indices.finnifty]
+name = "FIN NIFTY"
+
+[[indices.finnifty.constituents]]
+ric = "HDBK.NS"
+name = "HDFC Bank Limited"
+weight = 18.0
+permid = "4295873232"
+
+[[indices.finnifty.constituents]]
+ric = "ICBK.NS"
+name = "ICICI Bank Limited"
+weight = 17.0
+permid = "4295873612"
+
+[[indices.finnifty.constituents]]
+ric = "KTKM.NS"
+name = "Kotak Mahindra Bank Ltd."
+weight = 12.0
+permid = "4295872395"
+
+[[indices.finnifty.constituents]]
+ric = "BJFN.NS"
+name = "Bajaj Finance Limited"
+weight = 11.0
+permid = "4295872608"

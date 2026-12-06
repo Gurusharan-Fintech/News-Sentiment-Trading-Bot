@@ -58,7 +58,7 @@ def test_no_permids_is_no_route() -> None:
 
 
 def test_empty_constituents_route_nothing() -> None:
-    assert route_story(["P:4295873232"], {"sensex": []}) == []
+    assert route_story(["P:4295873232"], {"banknifty": []}) == []
 
 
 def test_sector_codes_alone_route_nothing() -> None:

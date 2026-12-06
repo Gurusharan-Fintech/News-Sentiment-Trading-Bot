@@ -84,14 +84,6 @@ def test_index_agent_can_only_reduce() -> None:
     assert decision.verdict == "modify"
 
 
-def test_sensex_is_shadow_not_an_invented_position() -> None:
-    agent = IndexMainAgent("sensex.main_index", "sensex", enabled=False, shadow=True)
-    decision = agent.compute({"proposal": dict(PROPOSAL), "book_context": dict(BOOK)}, NOW)
-    assert decision.verdict == "reject"
-    assert "SHADOW_INDEX" in decision.reason_codes
-    assert decision.final_size == 0
-
-
 def test_central_clears_a_complete_decision_without_collapse() -> None:
     clearance = CentralAgent().compute(
         {

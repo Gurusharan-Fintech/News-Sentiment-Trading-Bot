@@ -173,7 +173,7 @@ def test_stage4_to7_regression_safety(stage8_db: Path) -> None:
     config = load_config("paper")
     db = Database(stage8_db).connect()
     try:
-        assert len(build_registry(config)) == 22
+        assert len(build_registry(config)) == 17
     finally:
         db.close()
     assert ACTIVE_INDICES == ("nifty", "banknifty", "finnifty")

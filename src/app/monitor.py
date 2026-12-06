@@ -131,7 +131,7 @@ class CentralMonitor:
 
     def _agents_ok(self) -> bool:
         registry = self.session.registry
-        return len(registry) == 22 and len(registry.addresses()) == 22
+        return len(registry) == 17 and len(registry.addresses()) == 17
 
     def _bus_ok(self) -> bool:
         try:
@@ -188,7 +188,7 @@ class CentralMonitor:
         self._event("agents", "ok" if agents_ok else "closed", created)
         if not agents_ok:
             reasons.append("AGENT_REGISTRY_INVALID")
-            self._alert("critical", "AGENT_REGISTRY_INVALID", "registry is not 22 agents", created)
+            self._alert("critical", "AGENT_REGISTRY_INVALID", "registry is not 17 agents", created)
 
         bus_ok = self._bus_ok()
         self._event("event_bus", "ok" if bus_ok else "closed", created)
