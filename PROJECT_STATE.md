@@ -2,12 +2,13 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-06T13:27:11.324910+05:30 (2026-12-06T07:57:11.324910Z).
+Last updated: 2026-12-06T16:41:09.081587+05:30 (2026-12-06T11:11:09.081587Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: V2 sentiment-only build. The four-agent active path was added,
-SENSEX was removed from active code, config, runtime and tests, and all checks
-passed locally. Stage 8 remains STOP and the four STOP reports remain unchanged.
+Updated by: V2 stored-news evaluation. The pre-registration was committed before
+scoring, one deterministic run produced a STOP result, replay was byte-identical
+and all local checks passed. Stage 8 remains STOP and the four STOP reports
+remain unchanged.
 
 ---
 
@@ -144,6 +145,136 @@ Keep all four STOP reports immutable. Do not tune after results, buy intraday
 data, start Stage 9, activate trading or claim a forward test. Review the V2
 self-test evidence first. Any later forward test requires explicit user
 approval and a separate pre-registration against a baseline.
+
+## V2 stored-news evaluation, 2026-12-06
+
+**Status: complete locally with STOP.** This is a V2 research-branch test. It is
+not Stage 9, Stage 10 or Stage 11. It is not a dashboard, a forward test, a
+broker call, a live order or a trading discussion. All four Stage 8 STOP reports
+and their ids are unchanged. No tuning followed the result.
+
+### Pre-registration and locked code
+
+```text
+preregistration_utc 2026-12-06T11:05:17.993751Z
+prereg_commit a405febdda0ac40bfba5a7eb5c1c17605b9c4e6a
+prereg_sha256 7297781f3c5dd8a481bcf6587e7bb0c480d6b701b271a73b5607cc651d0efa32
+core.py SHA256 4824d8de59eb6fbf04d0e40d270cfbb7605225286ff3929241e410ce83aa7612
+runner.py SHA256 f44b736e97a2100c58e9cc3e2f219bd342a3944b2dbf210c997d12d97cbf8c85
+config/v2.toml SHA256 a664103a25b09be1199be48bd631678ff89710a70c040b1eb0b49b9664b9e059
+evaluation.py SHA256 4aba1c9a48a9a93c06fd7d9c2145f4177afa7e0e431eb9bc668f1cb5a39ff995
+```
+
+The pre-registration commit precedes the evaluation commit. `core.py` is byte
+identical to the pre-registration hash, so the decision logic and the four-agent
+registry are unchanged. `scripts/v2_runner.py` gained only the `--evaluate`
+dispatch before the pre-registration hash was taken. No fundamental, risk,
+provider, broker, RSI, option-chain or inactive-index path exists in
+`src/app/v2/evaluation.py`, `scripts/v2_runner.py` or `config/v2.toml`.
+
+### Sources and bounds
+
+```text
+stored news data/stage8_holdout/sentiment.db
+            134002 total rows, 79 boundary-resolved rows
+            published 2024-09-03T03:10:03.597Z to 2025-08-11T15:29:10.715Z
+verified prices data/backtest/lseg_index_prices_holdout.csv
+            SHA256 6427396b1da3a4455363bf0463b4e287fcefd8b2957e38e4cf68dfcc0ff69e68
+            753 rows, .NSEI / .NSEBANK / .NIFTYFIN, 2024-09-02 to 2025-09-03
+```
+
+No vendor, NSE, broker or provider call was made. No V2 self-test fixture was
+used as evidence. The stored news and price files are gitignored and unchanged.
+
+### Rule applied
+
+Candidate days ran from the first stored news date plus one day to the last
+price date minus one day. The D boundary was `market_instant(D, "report")`,
+09:00 IST, computed by the Stage 3 clock. The signal window was the 24 hours
+ending at that boundary. Only boundary-resolved metadata was eligible. Main
+verification was unchanged and rejected anything with late metadata. Each index
+agent scored only exact-OA-PermID routed stories from `config/v2.toml`. A
+proposal required at least three distinct routed stories and absolute score at
+least 0.6. Direction was the sign of the mean signed confidence.
+
+### Result
+
+```text
+report_id 7ea0fe8a6b780b063677b36158ad7db1d5e9bd1ead00ebe79808be47538b66ae
+session_id 8d936c9e8cf48203a3a0
+sample_size 1
+hits 0
+hit_rate 0.000000
+wilson_95_interval 0.000000 to 0.793451
+majority_class_baseline 1.000000
+baseline_counts up 0, down 1
+gross_edge_pct -1.165038
+cost_pct 1.400000
+net_edge_pct -2.565038
+cost_share_of_gross_edge None
+rejections_by_reason NO_ROUTED_STORIES 146, RULE_NOT_PASSED 146
+excluded_without_metadata 133923
+days_without_input 315
+proposals_without_d1_price 0
+latency_p50_ms 0.011
+latency_p95_ms 0.042
+```
+
+The one scored row is NIFTY with signal date 2024-09-05, D+1 2024-09-06,
+predicted direction +1, actual direction -1, close 25145.1 to 24852.15, move
+-1.165038 percent, miss. Gross edge was negative, so cost share is `None`.
+
+**Gate conclusion: STOP.** The Wilson interval does not lie wholly above the
+majority-class baseline, and net edge is negative. This is the true reason.
+Profit would not prove news moves the market, and loss does not prove news
+cannot move the market. No dashboard, forward test or trading discussion
+follows without separate approval.
+
+### Verification
+
+```text
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check .
+All checks passed!
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp=.pytest-tmp-v2-eval-final2-20261206T1125 .
+286 passed, 6 warnings in 41.77s
+
+v2_runner --replay 8d936c9e8cf48203a3a0 twice
+replay sha256 826b1eb55c1aee85216bda3c25f8744ea768d0cc3ae0d05b7c73ce1a85aeac6a
+replay_cmp_exit 0
+
+git diff --exit-code HEAD -- reports/backtest_stage1.json reports/backtest_stage1_extension.json reports/backtest_stage1_earlier.json reports/backtest_stage1_holdout.json
+protected_report_diff_exit 0
+
+static scan forbidden_matches []
+```
+
+### Exact deviations and known limitations
+
+1. Only one row passed the fixed rule, so the Wilson interval is wide. This is
+   a STOP result, not proof that the hypothesis is false in every window.
+2. The stored news file has 134,002 rows but only 79 with boundary-resolved
+   metadata. Rows without metadata cannot route by exact PermID and were
+   excluded, not scored.
+3. Many days had no boundary-resolved input. `days_without_input 315` counts
+   calendar candidate days with no eligible stored story, not vendor failures.
+4. The stored news file is from the bounded Stage 8 holdout candidate rule.
+   Alias misses remain a known limitation. No alias was inferred here.
+5. Latency p50 and p95 are measured from one local run. They are not an
+   operational speed target. The report id changes across reruns because
+   measured latency enters the hash; replay of the stored session is
+   byte-identical.
+6. No result was seen before the pre-registration commit. No rule, threshold,
+   source or cost value was changed after the result.
+7. No Stage 9, Stage 10, dashboard, forward test, broker call, live order,
+   provider call or intraday purchase was started.
+
+### Exact next step
+
+Keep all five reports immutable. Apply STOP. Do not tune, buy intraday data,
+start Stage 9, activate trading or claim a forward test. Any later test needs a
+new pre-registration against a pre-registered baseline and explicit user
+approval.
 
 ---
 

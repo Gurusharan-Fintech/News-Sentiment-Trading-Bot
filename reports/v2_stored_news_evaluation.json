@@ -1,0 +1,761 @@
+{
+  "analyzer_version": "v2-local-lexicon-1",
+  "baseline_counts": {
+    "down": 1,
+    "up": 0
+  },
+  "branch": "v2_sentiment_only",
+  "config_sha256": "a664103a25b09be1199be48bd631678ff89710a70c040b1eb0b49b9664b9e059",
+  "cost_pct": 1.4,
+  "cost_proxy": {
+    "components_covered": [
+      "brokerage",
+      "STT",
+      "exchange charges",
+      "GST",
+      "stamp",
+      "slippage"
+    ],
+    "label": "daily proxy, not an intraday fill",
+    "other_round_trip_pct": 0.8,
+    "slippage_per_side_pct": {
+      "banknifty": 0.6,
+      "finnifty": 0.6,
+      "nifty": 0.3
+    },
+    "source": "docs/ARCHITECTURE.md 6.6 and docs/MARKET-DATA.md 3.1"
+  },
+  "cost_share_of_gross_edge": null,
+  "days_without_input": 315,
+  "decision_core_sha256": "4824d8de59eb6fbf04d0e40d270cfbb7605225286ff3929241e410ce83aa7612",
+  "excluded_without_metadata": 133923,
+  "gate_conclusion": "STOP. the Wilson interval does not lie wholly above the majority-class baseline and net edge is negative. No dashboard, forward test or trading discussion follows.",
+  "gross_edge_pct": -1.165038,
+  "hit_rate": 0.0,
+  "hits": 0,
+  "inactive_index_performance_claim": false,
+  "indices": [
+    "nifty",
+    "banknifty",
+    "finnifty"
+  ],
+  "latency_p50_ms": 0.011,
+  "latency_p95_ms": 0.042,
+  "majority_class_baseline": 1.0,
+  "net_edge_pct": -2.565038,
+  "prereg_path": "docs/V2_STORED_NEWS_EVAL_PREREG.md",
+  "prereg_sha256": "7297781f3c5dd8a481bcf6587e7bb0c480d6b701b271a73b5607cc651d0efa32",
+  "prereg_utc": "2026-12-06T11:05:17.993751Z",
+  "proposals_without_d1_price": 0,
+  "question": "Does the V2 sentiment score on day D predict the sign of the D+1 index move for NIFTY, BANKNIFTY and FINNIFTY?",
+  "rejections_by_reason": {
+    "NO_ROUTED_STORIES": 146,
+    "RULE_NOT_PASSED": 146
+  },
+  "report_id": "7ea0fe8a6b780b063677b36158ad7db1d5e9bd1ead00ebe79808be47538b66ae",
+  "rows": [
+    {
+      "actual_direction": -1,
+      "close_d": 25145.1,
+      "close_d1": 24852.15,
+      "cost_pct": 1.4,
+      "d1_date": "2024-09-06",
+      "gross_edge_pct": -1.165038,
+      "hit": 0,
+      "index": "nifty",
+      "move_pct": -1.165038,
+      "net_edge_pct": -2.565038,
+      "predicted_direction": 1,
+      "ric": ".NSEI",
+      "row_id": "61a19b3e908aa3c4e2df35f30c0d8e0f4bc1b38b511983af89572ebea2220869",
+      "score": 0.75,
+      "signal_date": "2024-09-05",
+      "source": {
+        "price_fields": [
+          "date",
+          "ric",
+          "close"
+        ],
+        "prices_sha256": "6427396b1da3a4455363bf0463b4e287fcefd8b2957e38e4cf68dfcc0ff69e68",
+        "row_keys": [
+          ".NSEI",
+          "2024-09-05",
+          "2024-09-06"
+        ]
+      },
+      "story_count": 4
+    }
+  ],
+  "rule": {
+    "boundary": "market_instant(D, 'report') computed from config/base.toml",
+    "direction": "sign of the mean signed confidence over distinct routed stories",
+    "min_abs_score": 0.6,
+    "min_stories": 3,
+    "tuned_after_results": false,
+    "window_hours": 24
+  },
+  "runner_sha256_at_evaluation": "f44b736e97a2100c58e9cc3e2f219bd342a3944b2dbf210c997d12d97cbf8c85",
+  "sample_size": 1,
+  "session_days": [
+    {
+      "boundary_utc": "2024-09-05T03:30:00+00:00",
+      "input_stories": 5,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 2,
+        "RULE_NOT_PASSED": 2
+      },
+      "signal_date": "2024-09-05",
+      "window_utc": [
+        "2024-09-04T03:30:00+00:00",
+        "2024-09-05T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-09-10T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-09-10",
+      "window_utc": [
+        "2024-09-09T03:30:00+00:00",
+        "2024-09-10T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-09-12T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-09-12",
+      "window_utc": [
+        "2024-09-11T03:30:00+00:00",
+        "2024-09-12T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-09-24T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-09-24",
+      "window_utc": [
+        "2024-09-23T03:30:00+00:00",
+        "2024-09-24T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-09-26T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-09-26",
+      "window_utc": [
+        "2024-09-25T03:30:00+00:00",
+        "2024-09-26T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-10-15T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-10-15",
+      "window_utc": [
+        "2024-10-14T03:30:00+00:00",
+        "2024-10-15T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-10-22T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-10-22",
+      "window_utc": [
+        "2024-10-21T03:30:00+00:00",
+        "2024-10-22T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-10-24T03:30:00+00:00",
+      "input_stories": 3,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-10-24",
+      "window_utc": [
+        "2024-10-23T03:30:00+00:00",
+        "2024-10-24T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-10-30T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-10-30",
+      "window_utc": [
+        "2024-10-29T03:30:00+00:00",
+        "2024-10-30T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-11-05T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-11-05",
+      "window_utc": [
+        "2024-11-04T03:30:00+00:00",
+        "2024-11-05T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-11-12T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-11-12",
+      "window_utc": [
+        "2024-11-11T03:30:00+00:00",
+        "2024-11-12T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-11-18T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-11-18",
+      "window_utc": [
+        "2024-11-17T03:30:00+00:00",
+        "2024-11-18T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-11-27T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-11-27",
+      "window_utc": [
+        "2024-11-26T03:30:00+00:00",
+        "2024-11-27T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-11-28T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-11-28",
+      "window_utc": [
+        "2024-11-27T03:30:00+00:00",
+        "2024-11-28T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2024-12-19T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2024-12-19",
+      "window_utc": [
+        "2024-12-18T03:30:00+00:00",
+        "2024-12-19T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-01-01T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-01-01",
+      "window_utc": [
+        "2024-12-31T03:30:00+00:00",
+        "2025-01-01T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-01-02T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-01-02",
+      "window_utc": [
+        "2025-01-01T03:30:00+00:00",
+        "2025-01-02T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-01-08T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-01-08",
+      "window_utc": [
+        "2025-01-07T03:30:00+00:00",
+        "2025-01-08T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-01-13T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-01-13",
+      "window_utc": [
+        "2025-01-12T03:30:00+00:00",
+        "2025-01-13T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-01-16T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-01-16",
+      "window_utc": [
+        "2025-01-15T03:30:00+00:00",
+        "2025-01-16T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-01-21T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-01-21",
+      "window_utc": [
+        "2025-01-20T03:30:00+00:00",
+        "2025-01-21T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-01-28T03:30:00+00:00",
+      "input_stories": 2,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-01-28",
+      "window_utc": [
+        "2025-01-27T03:30:00+00:00",
+        "2025-01-28T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-01-30T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-01-30",
+      "window_utc": [
+        "2025-01-29T03:30:00+00:00",
+        "2025-01-30T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-02-04T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-02-04",
+      "window_utc": [
+        "2025-02-03T03:30:00+00:00",
+        "2025-02-04T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-02-05T03:30:00+00:00",
+      "input_stories": 2,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-02-05",
+      "window_utc": [
+        "2025-02-04T03:30:00+00:00",
+        "2025-02-05T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-02-06T03:30:00+00:00",
+      "input_stories": 2,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-02-06",
+      "window_utc": [
+        "2025-02-05T03:30:00+00:00",
+        "2025-02-06T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-02-12T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-02-12",
+      "window_utc": [
+        "2025-02-11T03:30:00+00:00",
+        "2025-02-12T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-02-17T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-02-17",
+      "window_utc": [
+        "2025-02-16T03:30:00+00:00",
+        "2025-02-17T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-02-19T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-02-19",
+      "window_utc": [
+        "2025-02-18T03:30:00+00:00",
+        "2025-02-19T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-03-11T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-03-11",
+      "window_utc": [
+        "2025-03-10T03:30:00+00:00",
+        "2025-03-11T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-03-19T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-03-19",
+      "window_utc": [
+        "2025-03-18T03:30:00+00:00",
+        "2025-03-19T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-04-03T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-04-03",
+      "window_utc": [
+        "2025-04-02T03:30:00+00:00",
+        "2025-04-03T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-04-23T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-04-23",
+      "window_utc": [
+        "2025-04-22T03:30:00+00:00",
+        "2025-04-23T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-05-07T03:30:00+00:00",
+      "input_stories": 6,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-05-07",
+      "window_utc": [
+        "2025-05-06T03:30:00+00:00",
+        "2025-05-07T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-05-08T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-05-08",
+      "window_utc": [
+        "2025-05-07T03:30:00+00:00",
+        "2025-05-08T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-05-14T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-05-14",
+      "window_utc": [
+        "2025-05-13T03:30:00+00:00",
+        "2025-05-14T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-05-15T03:30:00+00:00",
+      "input_stories": 2,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-05-15",
+      "window_utc": [
+        "2025-05-14T03:30:00+00:00",
+        "2025-05-15T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-05-21T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-05-21",
+      "window_utc": [
+        "2025-05-20T03:30:00+00:00",
+        "2025-05-21T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-05-27T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-05-27",
+      "window_utc": [
+        "2025-05-26T03:30:00+00:00",
+        "2025-05-27T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-06-03T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-06-03",
+      "window_utc": [
+        "2025-06-02T03:30:00+00:00",
+        "2025-06-03T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-06-04T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-06-04",
+      "window_utc": [
+        "2025-06-03T03:30:00+00:00",
+        "2025-06-04T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-06-11T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-06-11",
+      "window_utc": [
+        "2025-06-10T03:30:00+00:00",
+        "2025-06-11T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-06-26T03:30:00+00:00",
+      "input_stories": 10,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-06-26",
+      "window_utc": [
+        "2025-06-25T03:30:00+00:00",
+        "2025-06-26T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-07-03T03:30:00+00:00",
+      "input_stories": 2,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-07-03",
+      "window_utc": [
+        "2025-07-02T03:30:00+00:00",
+        "2025-07-03T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-07-09T03:30:00+00:00",
+      "input_stories": 2,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-07-09",
+      "window_utc": [
+        "2025-07-08T03:30:00+00:00",
+        "2025-07-09T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-07-21T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-07-21",
+      "window_utc": [
+        "2025-07-20T03:30:00+00:00",
+        "2025-07-21T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-07-22T03:30:00+00:00",
+      "input_stories": 4,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-07-22",
+      "window_utc": [
+        "2025-07-21T03:30:00+00:00",
+        "2025-07-22T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-07-24T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-07-24",
+      "window_utc": [
+        "2025-07-23T03:30:00+00:00",
+        "2025-07-24T03:30:00+00:00"
+      ]
+    },
+    {
+      "boundary_utc": "2025-08-12T03:30:00+00:00",
+      "input_stories": 1,
+      "rejections_by_reason": {
+        "NO_ROUTED_STORIES": 3,
+        "RULE_NOT_PASSED": 3
+      },
+      "signal_date": "2025-08-12",
+      "window_utc": [
+        "2025-08-11T03:30:00+00:00",
+        "2025-08-12T03:30:00+00:00"
+      ]
+    }
+  ],
+  "session_id": "8d936c9e8cf48203a3a0",
+  "sources": {
+    "prices": {
+      "first_date": "2024-09-02",
+      "last_date": "2025-09-03",
+      "path": "C:\\Users\\gurus\\OneDrive\\Documents\\HKUST\\News Sentiment Trading Bot\\data\\backtest\\lseg_index_prices_holdout.csv",
+      "rows": 753,
+      "sha256": "6427396b1da3a4455363bf0463b4e287fcefd8b2957e38e4cf68dfcc0ff69e68"
+    },
+    "stored_news": {
+      "boundary_resolved_rows": 79,
+      "first_published_at_utc": "2024-09-03T03:10:03.597000+00:00",
+      "last_published_at_utc": "2025-08-11T15:29:10.715000+00:00",
+      "metadata_resolution": "at or before the D boundary; late metadata rejected by Main",
+      "path": "C:\\Users\\gurus\\OneDrive\\Documents\\HKUST\\News Sentiment Trading Bot\\data\\stage8_holdout\\sentiment.db",
+      "total_rows": 134002
+    }
+  },
+  "stage": "v2_stored_news_evaluation",
+  "wilson_95_interval": [
+    0.0,
+    0.793451
+  ]
+}

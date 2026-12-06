@@ -66,3 +66,5 @@ reports/*
 !reports/backtest_stage1_holdout.json
 !reports/backtest_stage1_holdout.md
 !reports/gate_conclusion_correction.md
+!reports/v2_stored_news_evaluation.json
+!reports/v2_stored_news_evaluation.md

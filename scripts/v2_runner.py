@@ -1,8 +1,9 @@
 """Runner for the V2 sentiment-only active path.
 
-Commands: --self-test, --replay, --explain and --news-smoke. Replay is a byte
-identical read of a stored session. Self-test uses fixed local fixtures. No
-order path, provider call or exchange data path is present here.
+Commands: --self-test, --replay, --explain, --news-smoke and --evaluate.
+Replay is a byte identical read of a stored session. Self-test uses fixed local
+fixtures. --evaluate runs the pre-registered stored-news test. No order path,
+provider call or exchange data path is present here.
 """
 
 from __future__ import annotations
@@ -23,10 +24,26 @@ from app.clock import market_instant, now_utc
 from app.config import load_config
 from app.news.ingest import Story, fetch_window
 from app.v2 import RoutedStoryInput, canonical, load_v2_config, run_session
+from app.v2.evaluation import (
+    DEFAULT_DB,
+    DEFAULT_PRICES,
+    PREREG_PATH_NAME,
+    build_report,
+    render_markdown,
+)
 
 CONFIG_PATH = ROOT / "config" / "v2.toml"
 SESSION_DIR = ROOT / "data" / "v2" / "sessions"
 NEWS_QUERY = "(G:5B) AND source:RTRS"
+PREREG_PATH = ROOT / PREREG_PATH_NAME
+REPORT_JSON = ROOT / "reports" / "v2_stored_news_evaluation.json"
+REPORT_MD = ROOT / "reports" / "v2_stored_news_evaluation.md"
+CORE_PATH = ROOT / "src" / "app" / "v2" / "core.py"
+RUNNER_PATH = Path(__file__).resolve()
+
+
+def _sha256(path: Path) -> str:
+    return __import__("hashlib").sha256(path.read_bytes()).hexdigest()
 
 
 def _fixture_stories(boundary: datetime) -> list[RoutedStoryInput]:
@@ -148,6 +165,39 @@ def _news_smoke() -> int:
     return 0 if coverage.covered else 1
 
 
+def _evaluate() -> int:
+    report = build_report(
+        root=ROOT,
+        prereg_path=PREREG_PATH,
+        db_path=ROOT / DEFAULT_DB,
+        prices_path=ROOT / DEFAULT_PRICES,
+        config_path=CONFIG_PATH,
+        core_sha256=_sha256(CORE_PATH),
+        runner_sha256=_sha256(RUNNER_PATH),
+    )
+    REPORT_JSON.write_text(canonical(report) + "\n", encoding="utf-8")
+    REPORT_MD.write_text(render_markdown(report), encoding="utf-8")
+    SESSION_DIR.mkdir(parents=True, exist_ok=True)
+    _session_path(str(report["session_id"])).write_text(
+        canonical(report) + "\n", encoding="utf-8"
+    )
+    print(f"report_id {report['report_id']}")
+    print(f"session {report['session_id']}")
+    print(f"sample_size {report['sample_size']}")
+    print(f"hits {report['hits']}")
+    print(f"hit_rate {report['hit_rate']:.6f}")
+    print(
+        f"wilson_95_interval {report['wilson_95_interval'][0]:.6f} "
+        f"to {report['wilson_95_interval'][1]:.6f}"
+    )
+    print(f"majority_class_baseline {report['majority_class_baseline']:.6f}")
+    print(f"net_edge_pct {report['net_edge_pct']:.6f}")
+    print(f"latency_p50_ms {report['latency_p50_ms']}")
+    print(f"latency_p95_ms {report['latency_p95_ms']}")
+    print(report["gate_conclusion"])
+    return 0
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="V2 sentiment-only runner")
     group = parser.add_mutually_exclusive_group(required=True)
@@ -155,6 +205,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     group.add_argument("--replay", action="store_true")
     group.add_argument("--explain", action="store_true")
     group.add_argument("--news-smoke", action="store_true")
+    group.add_argument("--evaluate", action="store_true")
     parser.add_argument("session_id", nargs="?", help="session id for replay or explain")
     parser.add_argument("--session", help="session id for replay or explain")
     args = parser.parse_args(argv)
@@ -172,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
         return _replay(session_id)
     if args.explain:
         return _explain(session_id)
+    if args.evaluate:
+        return _evaluate()
     return _news_smoke()
 
 
