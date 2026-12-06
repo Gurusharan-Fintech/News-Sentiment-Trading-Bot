@@ -1,0 +1,138 @@
+{
+  "deviations": [
+    "Pre-registration amendment 1 bounds queries by normalised constituent-name matches in boundary-window headlines.",
+    "PermIDs are reconstructed only from 24-hour queries ending at each D boundary; no post-publication Definition call is used.",
+    "Only P: codes returned by a candidate boundary query are used as metadata. Stage 7 derives event_code NONE when no subject code is present; no event code is invented.",
+    "Existing 2,229 evidence rows are reused by (session_date, permid); non-candidate rows remain in the file but are not used as metadata.",
+    "Alias misses are a known limitation: short names and abbreviations that omit the full constituent name are not candidates.",
+    "The archive uses newToOld backward paging; oldToNew is not used.",
+    "The supplied holdout price and bhavcopy sources are copied into an isolated runner root; original source files are not changed."
+  ],
+  "gate": {
+    "decision": "Proceed to the pre-registered labelled Stage 8 stage-one holdout.",
+    "lseg": "pass",
+    "nse_bhavcopy": "pass",
+    "stored_news": "pass with bounded signal-time PermID query metadata"
+  },
+  "label": "live_lseg_holdout_2024_09_01_to_2025_09_01",
+  "look_ahead": {
+    "added_after_boundary": [],
+    "added_after_publication": [
+      "P: codes published before the boundary"
+    ],
+    "by_index": {
+      "banknifty": {
+        "metadata_lag_max_s": 72541.518,
+        "metadata_lag_min_s": 1196.403,
+        "routed_stories": 68,
+        "routing_lag_max_s": 72541.518,
+        "routing_lag_min_s": 1196.403
+      },
+      "finnifty": {
+        "metadata_lag_max_s": 72541.518,
+        "metadata_lag_min_s": 7396.881,
+        "routed_stories": 29,
+        "routing_lag_max_s": 72541.518,
+        "routing_lag_min_s": 7396.881
+      },
+      "nifty": {
+        "metadata_lag_max_s": 72541.518,
+        "metadata_lag_min_s": 1865.242,
+        "routed_stories": 40,
+        "routing_lag_max_s": 72541.518,
+        "routing_lag_min_s": 1865.242
+      },
+      "sensex": {
+        "metadata_lag_max_s": 72541.518,
+        "metadata_lag_min_s": 1865.242,
+        "routed_stories": 40,
+        "routing_lag_max_s": 72541.518,
+        "routing_lag_min_s": 1865.242
+      }
+    },
+    "candidate_rule_path": "data\\stage8_holdout\\candidate_rule.json",
+    "detail_path": "data\\stage8_holdout\\lookahead_lag.json",
+    "known_at_signal_time": [
+      "story_id",
+      "headline",
+      "published_at_utc",
+      "source_code",
+      "P: codes returned by the candidate boundary query"
+    ],
+    "metadata_resolution_method": "Bounded constituent PermID query membership over the 24 hours ending at the D boundary",
+    "query_evidence_path": "data\\stage8_holdout\\permid_query_evidence.jsonl"
+  },
+  "report_type": "stage8_holdout_data_validation_only",
+  "scope": "Pre-registered Stage 8 stage-one holdout with bounded signal-time PermID metadata. No result is claimed in this file.",
+  "sources": {
+    "lseg_daily_prices": {
+      "api": "lseg.data.content.historical_pricing.summaries.Definition",
+      "first_date": "2024-09-02",
+      "last_date": "2025-09-03",
+      "path": "data/backtest/lseg_index_prices_holdout.csv",
+      "raw_file_sha256": "6427396b1da3a4455363bf0463b4e287fcefd8b2957e38e4cf68dfcc0ff69e68",
+      "rics": [
+        ".NSEI",
+        ".NSEBANK",
+        ".NIFTYFIN"
+      ],
+      "rows": 753,
+      "source": "LSEG Desktop historical pricing summaries"
+    },
+    "nse_bhavcopy": {
+      "end": "2025-08-31",
+      "failed_count": 0,
+      "lot_evidence": "NewBrdLotQty read per date from verified manifest rows",
+      "manifest": "data/bhavcopy_holdout/manifest_holdout.csv",
+      "source": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_YYYYMMDD_F_0000.csv.zip",
+      "start": "2024-09-01",
+      "total_bytes": 284229387,
+      "verified_trading_days": 247
+    },
+    "stored_news": {
+      "candidate_rule": {
+        "candidate_queries": 57,
+        "evidence_reuse_count": 57,
+        "existing_evidence_rows": 2275,
+        "new_queries": 0,
+        "session_days": 188,
+        "skipped_queries": 12539
+      },
+      "dedupe_suppressions": 0,
+      "dedupe_survivors": 79,
+      "distinct_routed_story_ids": 79,
+      "end_utc": "2025-09-01T00:00:00+00:00",
+      "export_manifest": "data\\news\\lseg_reuters_holdout_manifest.json",
+      "fetched_at_utc": "2026-12-05T20:29:43.616675+00:00",
+      "index_constituent_sources": {
+        "banknifty": "discovery",
+        "finnifty": "discovery",
+        "nifty": "discovery",
+        "sensex": "bse_factsheet"
+      },
+      "index_routing_by_index": {
+        "banknifty": 68,
+        "finnifty": 29,
+        "nifty": 40,
+        "sensex": 40
+      },
+      "index_routing_rows": 177,
+      "metadata_cache_hits": 0,
+      "metadata_definition_calls": 0,
+      "named_source": "LSEG Desktop news headlines, source:RTRS",
+      "news_items_rows": 134002,
+      "order_by": "newToOld",
+      "page_count": 538,
+      "path": "data\\stage8_holdout\\sentiment.db",
+      "permid_query_calls": 57,
+      "permid_request_count": 250,
+      "query": "(G:5B) AND source:RTRS",
+      "raw_row_count": 134006,
+      "rows_after_story_id_dedupe": 134002,
+      "session_state": "DesktopSession\n\t\tname = workspace\n\t\tconnection = DesktopConnection\n\t\tstream_auto_reconnection = True\n\t\thandshake_url = http://localhost:9000/api/handshake\n\t\tstate = OpenState.Opened\n\t\tsession_id = 0\n\t\tlogger_name = sessions.desktop.workspace.0",
+      "start_utc": "2024-09-01T00:00:00+00:00",
+      "story_meta_rows": 79
+    }
+  },
+  "status": "passed"
+}

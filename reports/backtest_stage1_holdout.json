@@ -1,0 +1,1621 @@
+{
+  "baseline_counts": {
+    "down": 0,
+    "up": 3
+  },
+  "cost_pct": 1.8,
+  "cost_proxy": {
+    "components_covered": [
+      "brokerage",
+      "STT",
+      "exchange charges",
+      "GST",
+      "stamp",
+      "slippage"
+    ],
+    "label": "daily proxy, not an intraday fill",
+    "other_round_trip_pct": 0.8,
+    "slippage_per_side_pct": {
+      "banknifty": 0.6,
+      "finnifty": 0.6,
+      "nifty": 0.3
+    },
+    "source": "docs/ARCHITECTURE.md 6.6 and docs/MARKET-DATA.md 3.1"
+  },
+  "cost_share_of_gross_edge": null,
+  "data_validation": {
+    "deviations": [
+      "Pre-registration amendment 1 bounds queries by normalised constituent-name matches in boundary-window headlines.",
+      "PermIDs are reconstructed only from 24-hour queries ending at each D boundary; no post-publication Definition call is used.",
+      "Only P: codes returned by a candidate boundary query are used as metadata. Stage 7 derives event_code NONE when no subject code is present; no event code is invented.",
+      "Existing 2,229 evidence rows are reused by (session_date, permid); non-candidate rows remain in the file but are not used as metadata.",
+      "Alias misses are a known limitation: short names and abbreviations that omit the full constituent name are not candidates.",
+      "The archive uses newToOld backward paging; oldToNew is not used.",
+      "The supplied holdout price and bhavcopy sources are copied into an isolated runner root; original source files are not changed."
+    ],
+    "gate": {
+      "decision": "Proceed to the pre-registered labelled Stage 8 stage-one holdout.",
+      "lseg": "pass",
+      "nse_bhavcopy": "pass",
+      "stored_news": "pass with bounded signal-time PermID query metadata"
+    },
+    "label": "live_lseg_holdout_2024_09_01_to_2025_09_01",
+    "look_ahead": {
+      "added_after_boundary": [],
+      "added_after_publication": [
+        "P: codes published before the boundary"
+      ],
+      "by_index": {
+        "banknifty": {
+          "metadata_lag_max_s": 72541.518,
+          "metadata_lag_min_s": 1196.403,
+          "routed_stories": 68,
+          "routing_lag_max_s": 72541.518,
+          "routing_lag_min_s": 1196.403
+        },
+        "finnifty": {
+          "metadata_lag_max_s": 72541.518,
+          "metadata_lag_min_s": 7396.881,
+          "routed_stories": 29,
+          "routing_lag_max_s": 72541.518,
+          "routing_lag_min_s": 7396.881
+        },
+        "nifty": {
+          "metadata_lag_max_s": 72541.518,
+          "metadata_lag_min_s": 1865.242,
+          "routed_stories": 40,
+          "routing_lag_max_s": 72541.518,
+          "routing_lag_min_s": 1865.242
+        },
+        "sensex": {
+          "metadata_lag_max_s": 72541.518,
+          "metadata_lag_min_s": 1865.242,
+          "routed_stories": 40,
+          "routing_lag_max_s": 72541.518,
+          "routing_lag_min_s": 1865.242
+        }
+      },
+      "candidate_rule_path": "data\\stage8_holdout\\candidate_rule.json",
+      "detail_path": "data\\stage8_holdout\\lookahead_lag.json",
+      "known_at_signal_time": [
+        "story_id",
+        "headline",
+        "published_at_utc",
+        "source_code",
+        "P: codes returned by the candidate boundary query"
+      ],
+      "metadata_resolution_method": "Bounded constituent PermID query membership over the 24 hours ending at the D boundary",
+      "query_evidence_path": "data\\stage8_holdout\\permid_query_evidence.jsonl"
+    },
+    "report_type": "stage8_holdout_data_validation_only",
+    "scope": "Pre-registered Stage 8 stage-one holdout with bounded signal-time PermID metadata. No result is claimed in this file.",
+    "sources": {
+      "lseg_daily_prices": {
+        "api": "lseg.data.content.historical_pricing.summaries.Definition",
+        "first_date": "2024-09-02",
+        "last_date": "2025-09-03",
+        "path": "data/backtest/lseg_index_prices_holdout.csv",
+        "raw_file_sha256": "6427396b1da3a4455363bf0463b4e287fcefd8b2957e38e4cf68dfcc0ff69e68",
+        "rics": [
+          ".NSEI",
+          ".NSEBANK",
+          ".NIFTYFIN"
+        ],
+        "rows": 753,
+        "source": "LSEG Desktop historical pricing summaries"
+      },
+      "nse_bhavcopy": {
+        "end": "2025-08-31",
+        "failed_count": 0,
+        "lot_evidence": "NewBrdLotQty read per date from verified manifest rows",
+        "manifest": "data/bhavcopy_holdout/manifest_holdout.csv",
+        "source": "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_YYYYMMDD_F_0000.csv.zip",
+        "start": "2024-09-01",
+        "total_bytes": 284229387,
+        "verified_trading_days": 247
+      },
+      "stored_news": {
+        "candidate_rule": {
+          "candidate_queries": 57,
+          "evidence_reuse_count": 57,
+          "existing_evidence_rows": 2275,
+          "new_queries": 0,
+          "session_days": 188,
+          "skipped_queries": 12539
+        },
+        "dedupe_suppressions": 0,
+        "dedupe_survivors": 79,
+        "distinct_routed_story_ids": 79,
+        "end_utc": "2025-09-01T00:00:00+00:00",
+        "export_manifest": "data\\news\\lseg_reuters_holdout_manifest.json",
+        "fetched_at_utc": "2026-12-05T20:29:43.616675+00:00",
+        "index_constituent_sources": {
+          "banknifty": "discovery",
+          "finnifty": "discovery",
+          "nifty": "discovery",
+          "sensex": "bse_factsheet"
+        },
+        "index_routing_by_index": {
+          "banknifty": 68,
+          "finnifty": 29,
+          "nifty": 40,
+          "sensex": 40
+        },
+        "index_routing_rows": 177,
+        "metadata_cache_hits": 0,
+        "metadata_definition_calls": 0,
+        "named_source": "LSEG Desktop news headlines, source:RTRS",
+        "news_items_rows": 134002,
+        "order_by": "newToOld",
+        "page_count": 538,
+        "path": "data\\stage8_holdout\\sentiment.db",
+        "permid_query_calls": 57,
+        "permid_request_count": 250,
+        "query": "(G:5B) AND source:RTRS",
+        "raw_row_count": 134006,
+        "rows_after_story_id_dedupe": 134002,
+        "session_state": "DesktopSession\n\t\tname = workspace\n\t\tconnection = DesktopConnection\n\t\tstream_auto_reconnection = True\n\t\thandshake_url = http://localhost:9000/api/handshake\n\t\tstate = OpenState.Opened\n\t\tsession_id = 0\n\t\tlogger_name = sessions.desktop.workspace.0",
+        "start_utc": "2024-09-01T00:00:00+00:00",
+        "story_meta_rows": 79
+      }
+    },
+    "status": "passed"
+  },
+  "data_validation_sha256": "6aa68ab8c7b750c6663f6ec23bd19114c77729232e08b6147078b8b0a37585ec",
+  "decision_logic": {
+    "classifier": "lexicon-1",
+    "cluster_net_formula": "sum(direction * confidence * weight)",
+    "selection_rule": "highest absolute net, then driver_key ascending",
+    "thin_evidence_threshold": 5,
+    "tuned_after_results": false
+  },
+  "gate_conclusion": "STOP. net edge is negative. No intraday data purchase and no Stage 9 work.",
+  "gross_edge_pct": 0.0,
+  "hit_rate": 0.0,
+  "hits": 0,
+  "indices": [
+    "nifty",
+    "banknifty",
+    "finnifty"
+  ],
+  "majority_class_baseline": 1.0,
+  "manifest_sha256": "1e6b9e75ddaa3d175a0fcf7abdf8749af9a570327b3953ca38a22a530dd6357d",
+  "net_edge_pct": -1.8,
+  "prices_sha256": "3613f4a45eaa3b06157ace4629b1bc7646096552f41d8bb966bc0bb2c523c705",
+  "question": "Does a stored news cluster on day D predict the sign of the D+1 index move?",
+  "report_id": "88c0b112527605d8872141ba2cc77a0b32b62944b9fb5bdcd15a97d7494ca92a",
+  "rows": [
+    {
+      "bhavcopy_source": {
+        "d1_manifest": {
+          "csv_member": "BhavCopy_NSE_FO_0_0_0_20250627_F_0000.csv",
+          "evidence_source": "data/bhavcopy/manifest.csv row",
+          "file_name": "BhavCopy_NSE_FO_0_0_0_20250627_F_0000.csv.zip",
+          "lot_counts": {
+            "75": 1540
+          },
+          "observed_lots": [
+            "75"
+          ],
+          "option_rows": 1540,
+          "sha256": "7326fe8e5d851a82c91f36ea30ae10b4abbc40aeb9880c63f420105800e8a4e8",
+          "ticker": "NIFTY"
+        },
+        "path": "data/bhavcopy/manifest.csv",
+        "sha256": "1e6b9e75ddaa3d175a0fcf7abdf8749af9a570327b3953ca38a22a530dd6357d",
+        "usage": "lot-size evidence and cost mapping only; no option price or intraday fill"
+      },
+      "d1_date": "2025-06-27",
+      "driver_key": "P:4295873809|NONE",
+      "index": "nifty",
+      "look_ahead": {
+        "added_after_publication": [
+          "subject_codes",
+          "PermIDs",
+          "matched constituents and weights",
+          "route reason and driver_key",
+          "event_code"
+        ],
+        "known_at_signal_time": [
+          "story_id",
+          "headline",
+          "published_at_utc",
+          "source_code"
+        ],
+        "stories": [
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37829.765,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:30.235000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37829.765,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AI:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.851,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.149000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.851,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.336,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.664000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.336,
+            "story_id": "urn:newsml:newsroom:20250625:nL4T3SS1AK:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.096,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.904000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.096,
+            "story_id": "urn:newsml:newsroom:20250625:nL4S3SS1AK:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37824.591,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:35.409000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37824.591,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DS:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37823.667,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:36.333000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37823.667,
+            "story_id": "urn:newsml:newsroom:20250625:nL1N3SS0R5:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37820.133,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:39.867000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37820.133,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AL:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37819.345,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:40.655000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37819.345,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DT:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37817.684,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:42.316000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37817.684,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DU:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37807.163,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:52.837000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37807.163,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+          }
+        ]
+      },
+      "news_window_ist": [
+        "2025-06-25T15:30:00+05:30",
+        "2025-06-26T09:00:00+05:30"
+      ],
+      "news_window_utc": [
+        "2025-06-25T10:00:00+00:00",
+        "2025-06-26T03:30:00+00:00"
+      ],
+      "outcome": {
+        "close_d": 25549.0,
+        "close_d1": 25637.8,
+        "cost_pct": 1.4,
+        "direction": 1,
+        "gross_edge_pct": 0.0,
+        "hit": 0,
+        "move_pct": 0.347567,
+        "net_edge_pct": -1.4
+      },
+      "prediction": {
+        "cluster": {
+          "breadth": 10,
+          "centroid_age_s": 37822.463,
+          "created_at": "2025-06-26T03:30:00+00:00",
+          "driver_key": "P:4295873809|NONE",
+          "index": "nifty",
+          "intensity": 0.0,
+          "purity": 1.0,
+          "supporting_story_ids": [
+            "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+            "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+            "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+          ]
+        },
+        "direction": 0,
+        "net": 0.0,
+        "signal_inputs": [
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India picks Citi, HSBC among six for $3 billion sale - Bloomberg News",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:30.235000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "メディア-インドステイト銀行、30億ドルの売却先としてシティとHSBCの6行を指名 - Bloomberg News",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.149000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "媒體-印度國家銀行選擇花旗、匯豐等六家銀行出售其 30 億美元資產 - 彭博新聞社",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.664000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "媒体-印度国家银行选择花旗、汇丰等六家银行出售其 30 亿美元资产 - 彭博新闻社",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.904000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India elige a Citi y HSBC entre seis para la venta de 3.000 millones de dólares - Bloomberg News",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:35.409000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MÍDIA-Banco Estatal da Índia escolhe Citi e HSBC entre seis para venda de US$ 3 bilhões - Bloomberg News",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:36.333000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "미디어-인도 주립 은행, 30억 달러 매각을 위해 6곳 중 씨티, HSBC 선정 - 블룸버그 뉴스",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:39.867000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIEN-State Bank of India wählt Citi, HSBC unter sechs Anbietern für 3 Milliarden Dollar Verkauf aus - Bloomberg News",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:40.655000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India sceglie Citi, HSBC tra le sei società per la vendita di 3 miliardi di dollari - Bloomberg News",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:42.316000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+            "weight": 3.8308
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India choisit Citi et HSBC parmi six sociétés pour une vente de 3 milliards de dollars - Bloomberg News",
+            "index": "nifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 3.830814
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:52.837000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DV:0",
+            "weight": 3.8308
+          }
+        ],
+        "story_ids": [
+          "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+          "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+          "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+        ]
+      },
+      "price_source": {
+        "fields": [
+          "date",
+          "ric",
+          "close"
+        ],
+        "path": "data/backtest/lseg_index_prices.csv",
+        "row_keys": [
+          ".NSEI",
+          "2025-06-26",
+          "2025-06-27"
+        ],
+        "sha256": "3613f4a45eaa3b06157ace4629b1bc7646096552f41d8bb966bc0bb2c523c705"
+      },
+      "ric": ".NSEI",
+      "row_id": "920e33f120ee841ba5c8a271b0d2e51fa64dbc7ffa1cb5aecb337c993b08fa9d",
+      "signal_date": "2025-06-26"
+    },
+    {
+      "bhavcopy_source": {
+        "d1_manifest": {
+          "csv_member": "BhavCopy_NSE_FO_0_0_0_20250627_F_0000.csv",
+          "evidence_source": "data/bhavcopy/manifest.csv row",
+          "file_name": "BhavCopy_NSE_FO_0_0_0_20250627_F_0000.csv.zip",
+          "lot_counts": {
+            "35": 855
+          },
+          "observed_lots": [
+            "35"
+          ],
+          "option_rows": 855,
+          "sha256": "7326fe8e5d851a82c91f36ea30ae10b4abbc40aeb9880c63f420105800e8a4e8",
+          "ticker": "BANKNIFTY"
+        },
+        "path": "data/bhavcopy/manifest.csv",
+        "sha256": "1e6b9e75ddaa3d175a0fcf7abdf8749af9a570327b3953ca38a22a530dd6357d",
+        "usage": "lot-size evidence and cost mapping only; no option price or intraday fill"
+      },
+      "d1_date": "2025-06-27",
+      "driver_key": "P:4295873809|NONE",
+      "index": "banknifty",
+      "look_ahead": {
+        "added_after_publication": [
+          "subject_codes",
+          "PermIDs",
+          "matched constituents and weights",
+          "route reason and driver_key",
+          "event_code"
+        ],
+        "known_at_signal_time": [
+          "story_id",
+          "headline",
+          "published_at_utc",
+          "source_code"
+        ],
+        "stories": [
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37829.765,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:30.235000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37829.765,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AI:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.851,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.149000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.851,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.336,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.664000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.336,
+            "story_id": "urn:newsml:newsroom:20250625:nL4T3SS1AK:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.096,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.904000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.096,
+            "story_id": "urn:newsml:newsroom:20250625:nL4S3SS1AK:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37824.591,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:35.409000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37824.591,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DS:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37823.667,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:36.333000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37823.667,
+            "story_id": "urn:newsml:newsroom:20250625:nL1N3SS0R5:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37820.133,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:39.867000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37820.133,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AL:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37819.345,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:40.655000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37819.345,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DT:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37817.684,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:42.316000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37817.684,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DU:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37807.163,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:52.837000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37807.163,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+          }
+        ]
+      },
+      "news_window_ist": [
+        "2025-06-25T15:30:00+05:30",
+        "2025-06-26T09:00:00+05:30"
+      ],
+      "news_window_utc": [
+        "2025-06-25T10:00:00+00:00",
+        "2025-06-26T03:30:00+00:00"
+      ],
+      "outcome": {
+        "close_d": 57206.7,
+        "close_d1": 57443.9,
+        "cost_pct": 2.0,
+        "direction": 1,
+        "gross_edge_pct": 0.0,
+        "hit": 0,
+        "move_pct": 0.414637,
+        "net_edge_pct": -2.0
+      },
+      "prediction": {
+        "cluster": {
+          "breadth": 10,
+          "centroid_age_s": 37822.463,
+          "created_at": "2025-06-26T03:30:00+00:00",
+          "driver_key": "P:4295873809|NONE",
+          "index": "banknifty",
+          "intensity": 0.0,
+          "purity": 1.0,
+          "supporting_story_ids": [
+            "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+            "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+            "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+          ]
+        },
+        "direction": 0,
+        "net": 0.0,
+        "signal_inputs": [
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India picks Citi, HSBC among six for $3 billion sale - Bloomberg News",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:30.235000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "メディア-インドステイト銀行、30億ドルの売却先としてシティとHSBCの6行を指名 - Bloomberg News",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.149000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "媒體-印度國家銀行選擇花旗、匯豐等六家銀行出售其 30 億美元資產 - 彭博新聞社",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.664000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "媒体-印度国家银行选择花旗、汇丰等六家银行出售其 30 亿美元资产 - 彭博新闻社",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.904000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India elige a Citi y HSBC entre seis para la venta de 3.000 millones de dólares - Bloomberg News",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:35.409000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MÍDIA-Banco Estatal da Índia escolhe Citi e HSBC entre seis para venda de US$ 3 bilhões - Bloomberg News",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:36.333000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "미디어-인도 주립 은행, 30억 달러 매각을 위해 6곳 중 씨티, HSBC 선정 - 블룸버그 뉴스",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:39.867000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIEN-State Bank of India wählt Citi, HSBC unter sechs Anbietern für 3 Milliarden Dollar Verkauf aus - Bloomberg News",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:40.655000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India sceglie Citi, HSBC tra le sei società per la vendita di 3 miliardi di dollari - Bloomberg News",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:42.316000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+            "weight": 10.5999
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India choisit Citi et HSBC parmi six sociétés pour une vente de 3 milliards de dollars - Bloomberg News",
+            "index": "banknifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 10.599925
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:52.837000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DV:0",
+            "weight": 10.5999
+          }
+        ],
+        "story_ids": [
+          "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+          "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+          "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+        ]
+      },
+      "price_source": {
+        "fields": [
+          "date",
+          "ric",
+          "close"
+        ],
+        "path": "data/backtest/lseg_index_prices.csv",
+        "row_keys": [
+          ".NSEBANK",
+          "2025-06-26",
+          "2025-06-27"
+        ],
+        "sha256": "3613f4a45eaa3b06157ace4629b1bc7646096552f41d8bb966bc0bb2c523c705"
+      },
+      "ric": ".NSEBANK",
+      "row_id": "82d17332d71f15864560b28aa1e2a27bdc12052f8b780656c7889377b10776bc",
+      "signal_date": "2025-06-26"
+    },
+    {
+      "bhavcopy_source": {
+        "d1_manifest": {
+          "csv_member": "BhavCopy_NSE_FO_0_0_0_20250627_F_0000.csv",
+          "evidence_source": "data/bhavcopy/manifest.csv row",
+          "file_name": "BhavCopy_NSE_FO_0_0_0_20250627_F_0000.csv.zip",
+          "lot_counts": {
+            "65": 382
+          },
+          "observed_lots": [
+            "65"
+          ],
+          "option_rows": 382,
+          "sha256": "7326fe8e5d851a82c91f36ea30ae10b4abbc40aeb9880c63f420105800e8a4e8",
+          "ticker": "FINNIFTY"
+        },
+        "path": "data/bhavcopy/manifest.csv",
+        "sha256": "1e6b9e75ddaa3d175a0fcf7abdf8749af9a570327b3953ca38a22a530dd6357d",
+        "usage": "lot-size evidence and cost mapping only; no option price or intraday fill"
+      },
+      "d1_date": "2025-06-27",
+      "driver_key": "P:4295873809|NONE",
+      "index": "finnifty",
+      "look_ahead": {
+        "added_after_publication": [
+          "subject_codes",
+          "PermIDs",
+          "matched constituents and weights",
+          "route reason and driver_key",
+          "event_code"
+        ],
+        "known_at_signal_time": [
+          "story_id",
+          "headline",
+          "published_at_utc",
+          "source_code"
+        ],
+        "stories": [
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37829.765,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:30.235000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37829.765,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AI:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.851,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.149000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.851,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.336,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.664000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.336,
+            "story_id": "urn:newsml:newsroom:20250625:nL4T3SS1AK:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37827.096,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:32.904000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37827.096,
+            "story_id": "urn:newsml:newsroom:20250625:nL4S3SS1AK:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37824.591,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:35.409000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37824.591,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DS:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37823.667,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:36.333000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37823.667,
+            "story_id": "urn:newsml:newsroom:20250625:nL1N3SS0R5:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37820.133,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:39.867000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37820.133,
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AL:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37819.345,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:40.655000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37819.345,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DT:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37817.684,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:42.316000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37817.684,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DU:0"
+          },
+          {
+            "metadata_added_after_boundary": false,
+            "metadata_lag_s": 37807.163,
+            "metadata_resolved_at_utc": "2025-06-26T03:30:00+00:00",
+            "published_at_utc": "2025-06-25T16:59:52.837000+00:00",
+            "routing_added_after_boundary": false,
+            "routing_created_at_utc": "2025-06-26T03:30:00+00:00",
+            "routing_lag_s": 37807.163,
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+          }
+        ]
+      },
+      "news_window_ist": [
+        "2025-06-25T15:30:00+05:30",
+        "2025-06-26T09:00:00+05:30"
+      ],
+      "news_window_utc": [
+        "2025-06-25T10:00:00+00:00",
+        "2025-06-26T03:30:00+00:00"
+      ],
+      "outcome": {
+        "close_d": 27248.4,
+        "close_d1": 27344.05,
+        "cost_pct": 2.0,
+        "direction": 1,
+        "gross_edge_pct": 0.0,
+        "hit": 0,
+        "move_pct": 0.35103,
+        "net_edge_pct": -2.0
+      },
+      "prediction": {
+        "cluster": {
+          "breadth": 10,
+          "centroid_age_s": 37822.463,
+          "created_at": "2025-06-26T03:30:00+00:00",
+          "driver_key": "P:4295873809|NONE",
+          "index": "finnifty",
+          "intensity": 0.0,
+          "purity": 1.0,
+          "supporting_story_ids": [
+            "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+            "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+            "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+            "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+            "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+          ]
+        },
+        "direction": 0,
+        "net": 0.0,
+        "signal_inputs": [
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India picks Citi, HSBC among six for $3 billion sale - Bloomberg News",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:30.235000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "メディア-インドステイト銀行、30億ドルの売却先としてシティとHSBCの6行を指名 - Bloomberg News",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.149000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "媒體-印度國家銀行選擇花旗、匯豐等六家銀行出售其 30 億美元資產 - 彭博新聞社",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.664000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "媒体-印度国家银行选择花旗、汇丰等六家银行出售其 30 亿美元资产 - 彭博新闻社",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:32.904000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India elige a Citi y HSBC entre seis para la venta de 3.000 millones de dólares - Bloomberg News",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:35.409000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MÍDIA-Banco Estatal da Índia escolhe Citi e HSBC entre seis para venda de US$ 3 bilhões - Bloomberg News",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:36.333000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "미디어-인도 주립 은행, 30억 달러 매각을 위해 6곳 중 씨티, HSBC 선정 - 블룸버그 뉴스",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:39.867000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIEN-State Bank of India wählt Citi, HSBC unter sechs Anbietern für 3 Milliarden Dollar Verkauf aus - Bloomberg News",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:40.655000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India sceglie Citi, HSBC tra le sei società per la vendita di 3 miliardi di dollari - Bloomberg News",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:42.316000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+            "weight": 8.9433
+          },
+          {
+            "classifier_version": "lexicon-1",
+            "confidence": 0.0,
+            "direction": 0,
+            "driver_key": "P:4295873809|NONE",
+            "event_code": "NONE",
+            "headline": "MEDIA-State Bank of India choisit Citi et HSBC parmi six sociétés pour une vente de 3 milliards de dollars - Bloomberg News",
+            "index": "finnifty",
+            "matched_constituents": [
+              {
+                "name": "State Bank of India",
+                "permid": "4295873809",
+                "ric": "SBI.NS",
+                "weight": 8.943334
+              }
+            ],
+            "metadata_source": "stored_context",
+            "novelty": false,
+            "permids": [
+              "P:4295873809"
+            ],
+            "published_at": "2025-06-25T16:59:52.837000+00:00",
+            "source_type": "NS:RTRS",
+            "story_id": "urn:newsml:newsroom:20250625:nL8N3SS1DV:0",
+            "weight": 8.9433
+          }
+        ],
+        "story_ids": [
+          "urn:newsml:newsroom:20250625:nL1N3SS0R5:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AI:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AJ:0",
+          "urn:newsml:newsroom:20250625:nL4N3SS1AL:0",
+          "urn:newsml:newsroom:20250625:nL4S3SS1AK:0",
+          "urn:newsml:newsroom:20250625:nL4T3SS1AK:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DS:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DT:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DU:0",
+          "urn:newsml:newsroom:20250625:nL8N3SS1DV:0"
+        ]
+      },
+      "price_source": {
+        "fields": [
+          "date",
+          "ric",
+          "close"
+        ],
+        "path": "data/backtest/lseg_index_prices.csv",
+        "row_keys": [
+          ".NIFTYFIN",
+          "2025-06-26",
+          "2025-06-27"
+        ],
+        "sha256": "3613f4a45eaa3b06157ace4629b1bc7646096552f41d8bb966bc0bb2c523c705"
+      },
+      "ric": ".NIFTYFIN",
+      "row_id": "bccae2f7a57c98f3d40770f0b64f492f872b95ac53a0571cc819af8ceacf534f",
+      "signal_date": "2025-06-26"
+    }
+  ],
+  "sample_size": 3,
+  "sensex_performance_claim": false,
+  "stage": "stage8_stage1_daily_resolution",
+  "wilson_95_interval": [
+    0.0,
+    0.561497
+  ]
+}

@@ -671,6 +671,7 @@ def main(argv: list[str] | None = None) -> int:
     names = _constituent_names()
     plans = _build_day_plans(days, stories, names)
     existing = _load_query_evidence(evidence_path)
+    initial_evidence_count = len(existing)
     result = _collect_queries(
         client,
         plans,
@@ -689,7 +690,7 @@ def main(argv: list[str] | None = None) -> int:
         "skipped_queries": sum(len(plan.skipped) for plan in plans),
         "new_queries": result.new_queries,
         "evidence_reuse_count": result.reused_queries,
-        "existing_evidence_rows": len(existing),
+        "existing_evidence_rows": initial_evidence_count,
     }
     candidate_path.parent.mkdir(parents=True, exist_ok=True)
     candidate_path.write_text(

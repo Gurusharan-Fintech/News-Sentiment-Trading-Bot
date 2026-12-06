@@ -2,12 +2,12 @@
 
 Read `rules.md` before this file. Read both before any work.
 
-Last updated: 2026-12-06T02:53:26.322364+05:30 (2026-12-05T21:23:26.131618Z).
+Last updated: 2026-12-06T12:41:27.747103+05:30 (2026-12-06T07:11:27.451676Z).
 Computed, not converted by hand. The machine runs UTC+8; the market runs IST.
 
-Updated by: Holdout resume attempt. Sources passed, the archive was fetched, and
-signal-time query collection was started, but user cancellation killed the host
-and the builder. No report or score was produced. All three STOP reports remain
+Updated by: Bounded holdout completion. Amendment 1 was committed before vendor
+work, the candidate query loop was bounded, the host closed cleanly, and a third
+holdout report was produced with STOP. All three earlier STOP reports remain
 unchanged.
 
 ---
@@ -3104,12 +3104,159 @@ and host logs were not committed.
 5. No GO/STOP decision was made. No tuning, Stage 9, broker, live order, LLM
    provider or intraday data purchase occurred.
 
+## Stage 8 holdout correction — bounded candidate rule, STOP
+
+**Status on 2026-12-06T07:11:27Z: pre-registered amendment completed, bounded
+holdout run completed, STOP.** No tuning, Stage 9, broker, live order, LLM
+provider, intraday backtest or trading activation occurred. All three earlier
+STOP reports remain visible and unchanged:
+`57388a269cae9ded16be51564b823685b0f2167e946a6cab03d1b84884562bfc`,
+`78989b3aa5ea179a08280d40090cf53df1d28cbe2ae250eb173f88008f864bc3` and
+`7ff6ccf73e19d9198a0adbcc08872b95600184d4c39d3a59b138a779567c99cf`.
+
+### Amendment and code identity
+
+`docs/STAGE8_EVIDENCE_GAP_PREREG_AMENDMENT_1.md` was committed before any new
+vendor call. The original pre-registration commit `7582574` and hash
+`fac0cbaccf111c2767f3be3181c9e9517a697ca2459d3d76ade7b525f1fc2c7c` were not
+changed.
+
+```text
+amendment_utc 2026-12-06T07:01:42.483993Z
+first_amendment_commit 7503ece
+clarification_commit 537b63e
+amendment_file_sha256 8065e6cbe0742bcfcf72e5f359fed8a760799c08576099904c5c5302ce72e541
+
+git diff --exit-code 20e603f -- src/app/backtest.py scripts/backtest_runner.py
+code_diff_exit=0
+
+src/app/backtest.py SHA256 c16891aa43374d2395c5a63222ab3729f1694c42682212b1e730ac86093b6c63
+scripts/backtest_runner.py SHA256 cec1e3e9dc4b42008f1353e43468578f52fc6a1ac19663cac9c728532e26d2ec
+```
+
+The amendment changes fetch bounding only. It records the candidate rule,
+canonical-name tie-break, code hashes and that no result had been seen.
+
+### Candidate rule and query counts
+
+For each session day D, the 24-hour window ending at the computed D boundary is
+selected from the already fetched holdout archive. Headlines and constituent
+full names are uppercased, stripped of punctuation and collapsed on spaces. A
+PermID is a candidate only when the normalised recorded full name is a substring
+of the normalised headline. Where one PermID has multiple names, the most
+frequent exact name is used with lexicographic ascending tie-break. No alias is
+inferred.
+
+```text
+session_days 188
+verified constituent PermIDs 67
+candidate_queries 57
+skipped_queries 12539
+days_with_candidates 51
+max_candidates_in_one_day 3
+original_evidence_rows_preserved 2229
+candidate_rows_reused_from_original_evidence 11
+new_candidate_queries 46
+final_evidence_rows 2275
+final_candidate_reuse_count 57
+```
+
+The builder now requires `--resume`, supports `--max-queries` and
+`--max-runtime-minutes`, stops cleanly at the daily cap with a resume
+instruction, stops immediately if the host is absent, and never sleeps until
+the next UTC day. `data/stage8_holdout/candidate_rule.json` records the per-day
+candidate PermIDs, matched story IDs, queried PermIDs, skipped PermIDs and
+reuse counts.
+
+### Host evidence
+
+```text
+dedicated_log logs/lseg_session_host_holdout_resume.jsonl
+opens 1
+closes 1
+health events 8
+request events 95
+get_headlines requests 91
+health requests 3
+shutdown requests 1
+error events 0
+open_ts 2026-12-06T07:06:24.258359+00:00
+close_ts 2026-12-06T07:10:34.235147+00:00
+```
+
+There was one host open and one clean close with no second handshake in the
+dedicated log. No process on port 9001 remained. One `CLOSE_WAIT` socket on
+port 9000 remained, owned by `pythonw.exe` running `scripts/session_runner.py`,
+PID 97504. It was not created by the holdout host and was left untouched. The
+literal “no CLOSE_WAIT on port 9000” check therefore failed, and this is
+recorded as a known limitation rather than hidden.
+
+### Holdout result
+
+```text
+report_id 88c0b112527605d8872141ba2cc77a0b32b62944b9fb5bdcd15a97d7494ca92a
+sample_size 3
+hits 0
+hit_rate 0.000000
+wilson_95_interval 0.000000 to 0.561497
+majority_class_baseline 1.000000
+gross_edge_pct 0.000000
+cost_pct 1.800000
+net_edge_pct -1.800000
+cost_share_of_gross_edge None
+report_twice_byte_identical True
+replay_twice_byte_identical True
+```
+
+**Gate conclusion: STOP.** The pre-registered GO rule is not met because net
+edge is negative, the Wilson interval does not lie wholly above the baseline,
+and the sample is only three rows. `cost_share_of_gross_edge` is `None` because
+gross edge is zero, not because the cost was omitted.
+
+Look-ahead lag, in seconds after publication:
+
+| Index | Routed stories | Metadata min | Metadata max | Routing min | Routing max |
+|---|---:|---:|---:|---:|---:|
+| nifty | 40 | 1865.242 | 72541.518 | 1865.242 | 72541.518 |
+| banknifty | 68 | 1196.403 | 72541.518 | 1196.403 | 72541.518 |
+| finnifty | 29 | 7396.881 | 72541.518 | 7396.881 | 72541.518 |
+| sensex | 40 | 1865.242 | 72541.518 | 1865.242 | 72541.518 |
+
+All used metadata was resolved at or before the D boundary. Stage 7 derives
+`event_code NONE` where no subject code is returned; no event code was invented.
+
+### Verification
+
+```text
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m ruff check "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot"
+All checks passed!
+
+"C:/Users/gurus/.venvs/lseg-trader/Scripts/python.exe" -m pytest -q --basetemp="C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/.pytest-tmp-holdout-final-20261206T1515" "C:/Users/gurus/OneDrive/Documents/HKUST/News Sentiment Trading Bot/tests"
+281 passed, 6 warnings in 30.59s
+
+git diff --exit-code 20e603f -- src/app/backtest.py scripts/backtest_runner.py
+code_diff_exit=0
+```
+
+### Exact deviations and known limitations
+
+1. The candidate rule bounds vendor queries by full constituent-name matches.
+   Alias misses are expected when a headline uses a short name or abbreviation.
+2. The original 2,229 evidence rows were preserved. Non-candidate rows remain
+   in the file but are not used as metadata.
+3. The holdout has only three scored rows. This is a STOP result, not evidence
+   that the hypothesis is false in every possible window.
+4. The Wilson interval is below the baseline, not containing it. The final
+   report states only the true gate reason, negative net edge.
+5. The `CLOSE_WAIT` socket on port 9000 belongs to `session_runner.py`, not the
+   holdout host. It was not killed.
+6. No result was seen before the amendment was committed. No tuning followed
+   the result.
+
 ### Exact next step
 
-Do not claim a holdout result. With explicit user approval, start one fresh
-host, confirm `--health`, rerun `scripts/build_stage8_holdout_db.py` to resume
-from the 2,229 JSONL records, then run `scripts/run_stage8_holdout.py` and apply
-the pre-registered GO rule. Shut down with `--shutdown` only after the job
-finishes. Preserve all three report ids and keep the pre-registration commit
-before any data or fetch commit. Stage 10 remains unstarted.
+Keep all four reports immutable and apply STOP. Do not tune, buy intraday data,
+start Stage 9, activate trading or claim a live session. If another holdout is
+requested, pre-register a new disjoint window before any vendor call. Stage 10
+remains unstarted.
 
